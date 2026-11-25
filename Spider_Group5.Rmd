@@ -1,0 +1,102 @@
+---
+title: "Spider_Group5"
+output: html_document
+date: "2026-11-25"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Project Overview
+The goal of the final project is to implement SPIDER, the dimension-by-dimension model-search heuristic, into a downloadable and fully functional R package with supporting files. The general workflow of the SPIDER algorithm is outlined below.
+
+![](/Users/zoelittle/Documents/GitHub/Final-Project---Group-5/schematic_overview.png)
+To begin, we will first validate our inputs.
+
+```{r Input_validation, echo=TRUE}
+spider <- function(
+  y,
+  X,
+  p_max,
+  q,
+  m = NULL,
+  family = "gaussian",
+  eval_func = AIC,
+  seed = 6210,
+  quantile_type = 1
+) {
+#Input validation 
+  #Check 1: Is the length of y equal to the number of rows of X?
+  if (length(y)) != nrow(X)) {
+    
+    stop("Length of y (response vector) does not have one value per row in predictor matrix.")
+  }
+
+
+  #Check 2: Is y numeric?
+  if (!is.na(y)) {
+    stop("y (response vector) must be numeric.")
+  }
+
+
+  #Check 3: Is X a numeric predictor matrix? 
+   if (!is.matrix(X)) {
+    stop("X must be a matrix.")
+  }
+
+   if (!is.na(X)) {
+    stop("X must be numeric.")
+   }
+
+
+  #Check 4: Is Pmax greater than or equal to 1 but less than or equal to number of predictors?
+   if (p_max < 1) {
+    stop("p_max must be greater than or equal to 1.")
+  }
+
+   if (p_max > ncol(X)) {
+    stop("p_max must be less than or equal to number of predictors in X.")
+   }
+
+
+  #Check 5: Is Pmax greater than or equal to 1 but less than or equal to number of predictors?
+   if (p_max < 1) {
+    stop("p_max must be greater than or equal to 1.")
+  }
+
+   if (p_max > ncol(X)) {
+    stop("p_max must be less than or equal to number of predictors in X.")
+   }
+
+
+  #Check 6: Is q greater than 0 but less than or equal to 1?
+   if (p_max <= 0) {
+    stop("q must be a positive nonzero number.")
+  }
+
+   if (q > 1) {
+    stop("q must be less than or equal to 1.")
+   }
+
+  #Check 7: Does m satisfy requirements?
+  #Is it a positive integer?
+  if (!is.numeric(x) || x <= 0 || x %% 1 != 0) {
+    stop("m must be a positive integer.")
+  }
+
+ #Is it explicit? ##STOPPED HERE
+  if (!is.numeric(x) || x <= 0 || x %% 1 != 0) {
+    stop("m must be a positive integer.")
+  }
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.

@@ -1,7 +1,8 @@
 ---
-title: "Spider_Group5"
+title: "Final Project - Group 5"
 output: html_document
-date: "2026-11-25"
+date: "`r Sys.Date()`"
+author: "Zoë Little, Cale Johnson"
 ---
 
 ```{r setup, include=FALSE}
@@ -28,27 +29,24 @@ spider <- function(
 ) {
 #Input validation 
   #Check 1: Is the length of y equal to the number of rows of X?
-  if (length(y)) != nrow(X)) {
+  if (length(y) != nrow(X)) {
     
     stop("Length of y (response vector) does not have one value per row in predictor matrix.")
   }
 
-
   #Check 2: Is y numeric?
-  if (!is.na(y)) {
+  if (!is.numeric(y)) {
     stop("y (response vector) must be numeric.")
   }
-
 
   #Check 3: Is X a numeric predictor matrix? 
    if (!is.matrix(X)) {
     stop("X must be a matrix.")
   }
 
-   if (!is.na(X)) {
+   if (!is.numeric(X)) {
     stop("X must be numeric.")
    }
-
 
   #Check 4: Is Pmax greater than or equal to 1 but less than or equal to number of predictors?
    if (p_max < 1) {
@@ -59,19 +57,8 @@ spider <- function(
     stop("p_max must be less than or equal to number of predictors in X.")
    }
 
-
-  #Check 5: Is Pmax greater than or equal to 1 but less than or equal to number of predictors?
-   if (p_max < 1) {
-    stop("p_max must be greater than or equal to 1.")
-  }
-
-   if (p_max > ncol(X)) {
-    stop("p_max must be less than or equal to number of predictors in X.")
-   }
-
-
-  #Check 6: Is q greater than 0 but less than or equal to 1?
-   if (p_max <= 0) {
+  #Check 5: Is q greater than 0 but less than or equal to 1?
+   if (q <= 0) {
     stop("q must be a positive nonzero number.")
   }
 
@@ -79,24 +66,92 @@ spider <- function(
     stop("q must be less than or equal to 1.")
    }
 
-  #Check 7: Does m satisfy requirements?
-  #Is it a positive integer?
-  if (!is.numeric(x) || x <= 0 || x %% 1 != 0) {
+  #Check 6: Is m a positive integer?
+  if (!is.numeric(m)) {
+    
+      if (!is.numeric(m) || m <= 0 || m %% 1 != 0) {
     stop("m must be a positive integer.")
+      }
+    
   }
 
- #Is it explicit? ##STOPPED HERE
-  if (!is.numeric(x) || x <= 0 || x %% 1 != 0) {
-    stop("m must be a positive integer.")
+  #Check 7: Does family = gaussian?
+  if(family != "gaussian") {
+    stop("Gaussian is required.")
   }
+
+  #Check 8: Does c satisfy requirements?
+  if (!is.function(eval_func)) {
+    stop("eval_func must be a function.")
+  }
+
+  #Check 9: Is seed reproducible?
+  if (length(seed) != 1 || !is.numeric(seed)) {
+    stop("Seed must be single number.")
+  }
+ 
+  #Dimension 1
+  p <- ncol(X)
+
+  #Singleton subsets
+  G1 <- matrix(
+    1:p,
+    ncol = 1
+  )
+
+  #Output object requirements
+  group <- vector("list",p_max)
+                
+  criteria <- vector("list",p_max)
+
+  selected_group <- vector("list",p_max)
+
+  threshold <- rep(NA_real_, p_max)
+  
+  group[[1]] <- G1
+
+  c1 <- rep(NA_real_, p)
+
+  #Dimension 1 singleton model scoring
+  for (j in seq_len(p)) {
+   predictor <- X[, G1[j,1]]
+  
+    fit <- lm(y ~ predictor)
+  
+    criterion <- eval_func(fit)
+
+        if (!is.numeric(criterion) || length(criterion) != 1L) {
+      stop("evaluation function needs to be scalar.")
+    }
+  
+        if (!is.finite(criterion)) {
+      warning("Finite number is preferred. Model will continue.")
+        } 
+
+        c1[j] <- criterion
+
+    }
+  criteria[[1]] <- c1
+  
+  #Screen criteria for threshold requirements
+  
+  threshold [1] <- quantile (
+    criteria[[1]],
+    probs = q,
+    type = quantile_type
+  )
+  
+  selected_group[[1]] <- which(
+  criteria[[1]] <= threshold[1]
+)
+  
+  id_screening <- group[[1]][
+  selected_group[[1]],
+  1
+]
+  
+  #Dimension 2 implementation goes here from 4.2
+}
 ```
 
-## Including Plots
 
-You can also embed plots, for example:
-
-```{r pressure, echo=FALSE}
-plot(pressure)
-```
-
-Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.

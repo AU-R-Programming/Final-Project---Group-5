@@ -11,7 +11,7 @@
 
 <meta name="author" content="Zoë Little, Cale Johnson" />
 
-<meta name="date" content="2026-11-27" />
+<meta name="date" content="2026-12-01" />
 
 <title>Final Project - Group 5</title>
 
@@ -352,7 +352,7 @@ display: none;
 
 <h1 class="title toc-ignore">Final Project - Group 5</h1>
 <h4 class="author">Zoë Little, Cale Johnson</h4>
-<h4 class="date">2026-11-27</h4>
+<h4 class="date">2026-12-01</h4>
 
 </div>
 
@@ -416,8 +416,12 @@ To begin, we will first validate our inputs.</p>
    }
 
   #Check 6: Is m a positive integer?
-  if (!is.numeric(m) || m &lt;= 0 || m %% 1 != 0) {
+  if (!is.numeric(m)) {
+    
+      if (!is.numeric(m) || m &lt;= 0 || m %% 1 != 0) {
     stop(&quot;m must be a positive integer.&quot;)
+      }
+    
   }
 
   #Check 7: Does family = gaussian?
@@ -444,8 +448,6 @@ To begin, we will first validate our inputs.</p>
     ncol = 1
   )
 
-  group[[1]] &lt;- G1
- 
   #Output object requirements
   group &lt;- vector(&quot;list&quot;,p_max)
                 
@@ -454,8 +456,10 @@ To begin, we will first validate our inputs.</p>
   selected_group &lt;- vector(&quot;list&quot;,p_max)
 
   threshold &lt;- rep(NA_real_, p_max)
+  
+  group[[1]] &lt;- G1
 
-  c1 &lt;- rep(NA_real_, p_max)
+  c1 &lt;- rep(NA_real_, p)
 
   #Dimension 1 singleton model scoring
   for (j in seq_len(p)) {
@@ -480,7 +484,7 @@ To begin, we will first validate our inputs.</p>
   
   #Screen criteria for threshold requirements
   
-  threshold [[1]] &lt;- quantile (
+  threshold [1] &lt;- quantile (
     criteria[[1]],
     probs = q,
     type = quantile_type
@@ -495,6 +499,16 @@ To begin, we will first validate our inputs.</p>
   1
 ]
   
+  
+  meta &lt;- data.frame(
+    settings = c(p_max, q, m, family, seed, quantile_type),
+    final_depth = is.integer(p),
+    stop_reason = &quot;&quot;,
+    warnings = &quot;&quot;,
+    Reproducibility_information = c()
+  )
+  
+  #Dimension 2 implementation goes here from 4.2
 }</code></pre>
 </div>
 

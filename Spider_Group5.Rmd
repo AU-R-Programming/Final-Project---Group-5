@@ -150,7 +150,7 @@ spider <- function(
   1
 ]
   
-  
+  #Should meta go here or at the end?
   meta <- data.frame(
     settings = c(p_max, q, m, family, seed, quantile_type),
     final_depth = is.integer(p),
@@ -159,7 +159,25 @@ spider <- function(
     Reproducibility_information = c()
   )
   
-  #Dimension 2 implementation goes here from 4.2
+  #Dimension 2 implementation
+  
+parents <- group[[1]][selected_group[[1]], , drop = FALSE]
+
+children <- list()  
+
+addable <- setdiff(
+    id_screening,
+    parent
+)
+
+for (a in addable) {
+
+    child <- sort(
+        c(parent, a)
+    )
+
+}
+
 }
 ```
 

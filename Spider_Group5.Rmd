@@ -150,6 +150,15 @@ spider <- function(
   1
 ]
   
+  
+  meta <- data.frame(
+    settings = c(p_max, q, m, family, seed, quantile_type),
+    final_depth = is.integer(p),
+    stop_reason = "",
+    warnings = "",
+    Reproducibility_information = c()
+  )
+  
   #Dimension 2 implementation goes here from 4.2
 }
 ```

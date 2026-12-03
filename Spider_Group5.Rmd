@@ -163,7 +163,7 @@ spider <- function(
   
 parents <- group[[1]][selected_group[[1]], , drop = FALSE]
 
-children <- list()  
+children <- list()  #changed from child to children
 
 addable <- setdiff(
     id_screening,
@@ -172,11 +172,50 @@ addable <- setdiff(
 
 for (a in addable) {
 
-    child <- sort(
+    children <- sort(
         c(parent, a)
     )
 
 }
+
+#Removes duplicates
+for (c in  children) {
+  for (b in  children) {
+    if(c == b ){
+      children <- children[-b]
+    }
+  
+}
+}
+# End Removes duplicates
+
+# Add stop if no children here
+
+#Reduce to size m
+set.seed(seed)
+if (!is.null(m) && length(children) > m) {
+  idx <- sample(seq_along(children), m)  
+  temp_children <- vector("list", m)
+  for (k in seq_len(m)) {
+    temp_children[[k]] <- children[[idx[k]]]
+  }
+  children <- temp_children
+}
+
+
+group[[d]] <- children
+#get matrix 
+criteria[[d]] <- rep(NA_real_, length(children))
+for (j in seq_along(children)) {
+  fit <- lm(y ~ X[, children[[j]], drop = FALSE])
+  criteria[[d]][j] <- eval_func(fit)
+}
+
+#Determine cutoff and remove all bellow
+threshold[d] <- quantile(criteria, probs = q, type = quantile_type)
+
+selected_group[[d]] <- which(criteria[[d]] <= threshold[d])
+
 
 }
 ```

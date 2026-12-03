@@ -48,7 +48,15 @@ spider <- function(
     stop("X must be numeric.")
    }
 
-  #Check 4: Is Pmax greater than or equal to 1 but less than or equal to number of predictors?
+  #Check 4: Is Pmax greater than or equal to 1 but less than or equal to number of predictors,
+  #a numeric value, and an integer?
+  
+  if (!is.numeric(p_max) ||
+    length(p_max) != 1) {
+
+  stop("p_max must be a single numeric value.")
+
+}
    if (p_max < 1) {
     stop("p_max must be greater than or equal to 1.")
   }
@@ -56,8 +64,22 @@ spider <- function(
    if (p_max > ncol(X)) {
     stop("p_max must be less than or equal to number of predictors in X.")
    }
+  
+  if (p_max %% 1 != 0) {
 
-  #Check 5: Is q greater than 0 but less than or equal to 1?
+  stop("p_max must be an integer.")
+
+}
+
+  #Check 5: Is q greater than 0 but less than or equal to 1 and is it an integer?
+  
+  if (!is.numeric(q) ||
+    length(q) != 1) {
+
+    stop("q must be a single numeric value.")
+
+  }
+  
    if (q <= 0) {
     stop("q must be a positive nonzero number.")
   }
@@ -67,7 +89,7 @@ spider <- function(
    }
 
   #Check 6: Is m a positive integer?
-  if (!is.numeric(m)) {
+  if (!is.null(m)) {
     
       if (!is.numeric(m) || m <= 0 || m %% 1 != 0) {
     stop("m must be a positive integer.")
@@ -111,6 +133,10 @@ spider <- function(
   group[[1]] <- G1
 
   c1 <- rep(NA_real_, p)
+  
+  set.seed(seed)
+  
+  #to start completed_depth for meta output later
 
   #Dimension 1 singleton model scoring
   for (j in seq_len(p)) {
@@ -133,6 +159,13 @@ spider <- function(
     }
   criteria[[1]] <- c1
   
+  #Checking invariant for dimension 1
+  
+  stopifnot(
+  length(criteria[[1]]) ==
+    nrow(group[[1]])
+)
+  
   #Screen criteria for threshold requirements
   
   threshold [1] <- quantile (
@@ -150,74 +183,204 @@ spider <- function(
   1
 ]
   
-  #Should meta go here or at the end?
-  meta <- data.frame(
-    settings = c(p_max, q, m, family, seed, quantile_type),
-    final_depth = is.integer(p),
-    stop_reason = "",
-    warnings = "",
-    Reproducibility_information = c()
-  )
+completed_depth <- 1
+
+stop_reason <- "Reached p_max."
   
   #Dimension 2 implementation
+
+if(p_max > 1) {
+
+  for (d in 2:p_max) {
+    
+  parents <- group[[d - 1]][
+    selected_group[[d - 1]],
+    ,
+    drop = FALSE
+  ]
+
+    # Stopping rule:
+  # no retained parents
+
+  if (nrow(parents) == 0) {
+
+    stop_reason <- "No retained parents."
+
+    break
+
+  }
   
-parents <- group[[1]][selected_group[[1]], , drop = FALSE]
-
 children <- list()  #changed from child to children
+ 
+ for (i in seq_len(nrow(parents))) {
 
-addable <- setdiff(
-    id_screening,
-    parent
+    parent <- as.vector(
+    parents[i, ]
 )
 
-for (a in addable) {
+    # screened predictors not already present
 
-    children <- sort(
+    addable <- setdiff(
+      id_screening,
+      parent
+    )
+
+    for (a in addable) {
+
+      child <- sort(
         c(parent, a)
+      )
+
+      children[[length(children) + 1]] <- child
+
+    }
+
+ }
+
+#if no children exist, break
+
+  if (length(children) == 0) {
+
+    stop_reason <- "No valid candidate models."
+
+    break
+
+  }
+
+#convert to a matrix - use do.call because we have a list of vectors
+  children_matrix <- do.call(
+    rbind,
+    children
+  )
+
+#Removes duplicates - changing from nested for loop to simpler duplicate subsetting
+children_matrix <- unique(
+  children_matrix
+)
+
+#Checking if children_matrix is grater than m, applying candidate gap and storing it in group for next loop iteraiton 
+
+ if (!is.null(m)) {
+
+    if (nrow(children_matrix) > m) {
+
+      sampled_rows <- sample(
+        seq_len(nrow(children_matrix)),
+        size = m
+      )
+
+      children_matrix <-
+        children_matrix[
+          sampled_rows,
+          ,
+          drop = FALSE
+        ]
+
+    }
+
+ }
+
+  group[[d]] <- children_matrix
+
+  #then storing candidates
+  
+  criterion_vector <- rep(
+    NA_real_,
+    nrow(children_matrix)
+  )
+
+  for (i in seq_len(nrow(children_matrix))) {
+
+    subset <- children_matrix[i, ]
+
+    predictor_data <- X[
+      ,
+      subset,
+      drop = FALSE
+    ]
+
+model_df <- as.data.frame(
+    predictor_data
+)
+
+model_df$y <- y
+
+fit <- lm(
+    y ~ .,
+    data = model_df
+)
+
+    criterion <- eval_func(fit)
+    
+            if (!is.numeric(criterion) || length(criterion) != 1L) {
+      stop("evaluation function needs to be scalar.")
+            }
+    
+    if (!is.finite(criterion)) {
+
+    warning(
+      "Non-finite criterion generated."
     )
 
 }
 
-#Removes duplicates
-for (c in  children) {
-  for (b in  children) {
-    if(c == b ){
-      children <- children[-b]
-    }
-  
-}
-}
-# End Removes duplicates
+    criterion_vector[i] <- criterion
 
-# Add stop if no children here
-
-#Reduce to size m
-set.seed(seed)
-if (!is.null(m) && length(children) > m) {
-  idx <- sample(seq_along(children), m)  
-  temp_children <- vector("list", m)
-  for (k in seq_len(m)) {
-    temp_children[[k]] <- children[[idx[k]]]
   }
-  children <- temp_children
+
+#Storing criteria 
+  
+  criteria[[d]] <- criterion_vector
+  
+  #invariant check - validating row alignmnet
+  stopifnot(
+  length(criteria[[d]]) ==
+    nrow(group[[d]])
+)
+
+#Determining the threshold for each loop 
+  
+  threshold[d] <- quantile(
+    criterion_vector,
+    probs = q,
+    type = quantile_type
+  )
+
+#Retain the qualifying rows for next iteration 
+  
+  selected_group[[d]] <- which(
+    criterion_vector <= threshold[d]
+  )
+  
+completed_depth <- d
+  
+  }
 }
 
-
-group[[d]] <- children
-#get matrix 
-criteria[[d]] <- rep(NA_real_, length(children))
-for (j in seq_along(children)) {
-  fit <- lm(y ~ X[, children[[j]], drop = FALSE])
-  criteria[[d]][j] <- eval_func(fit)
-}
-
-#Determine cutoff and remove all bellow
-threshold[d] <- quantile(criteria, probs = q, type = quantile_type)
-
-selected_group[[d]] <- which(criteria[[d]] <= threshold[d])
-
-
+    meta <- list(
+    settings = list(p_max = p_max, q = q, m = m, family = family, seed = seed, quantile_type = quantile_type)),
+    final_depth = completed_depth,
+    stop_reason = stop_reason,
+    Reproducibility_information = c()
+  )
+  
+    #Return spider object 
+return(
+  structure(
+    list(
+      group = group,
+      criteria = criteria,
+      selected_group = selected_group,
+      id_screening = id_screening,
+      threshold = threshold,
+      meta = meta
+    ),
+    class = "spider"
+  )
+)
+    
 }
 ```
+
 
 

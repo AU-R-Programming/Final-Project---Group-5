@@ -485,6 +485,51 @@ summary.spider <- function(spi) {
 ```
 
 ```{r}
+##plot.spider work
+plot.spider <- function(spi) {
+  counts <- rbind(
+  Evaluated = sapply(spi$group, nrow),
+  Retained  = sapply(spi$selected_group, length)
+  )
+  colnames(counts) <- seq_along(spi$group)
+
+  barplot(counts, beside = TRUE,
+        xlab = "Dimension", ylab = "Number of models",
+        main = "Evaluated vs retained models",
+        legend.text = TRUE, args.legend = list(x = "topright")
+        )
+  abline(h = seq(0, max(counts), by = 5), lty = "dotted", col = "grey50")
+  
+  
+}
+
+
+
+```
+
+
+```{r}
+###plot spider work
+###consider moving to top
+
+
+
+
+cat("Dimensional Analysis:\n")
+  D <- length(fit$group)
+  tab <- data.frame(
+    dimension = seq_len(D),
+    evaluated = sapply(fit$group, nrow),
+    retained  = sapply(fit$selected_group, length)
+  )
+  print(tab, row.names = FALSE)
+  
+mat <- as.matrix(tab[, c("evaluated", "retained")])
+barplot(mat ,  names.arg = tab$dimension, beside = TRUE)   
+
+```
+
+```{r}
 summary(fit)
 ```
 

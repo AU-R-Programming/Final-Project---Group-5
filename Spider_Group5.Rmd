@@ -382,6 +382,31 @@ return(
 }
 ```
 
+```{r}
+###Print Spider
+print.spider <- function(spi) {
+  cat("Potential Groups:\n")
+  for (d in seq_along(spi$group)) {
+    cat("Dimension", d, ":\n")
+    print(spi$group[[d]][spi$selected_group[[d]], , drop = FALSE])
+  }
+  
+  top <- length(spi$thresholds)
+  cat("Final q-quantile:\n")
+  print(min(spi$threshold)) #ugly to use min but works
+  
+  cat("Q-value:\n")
+  print(spi$meta$settings$q)
+  cat("P_max:\n")
+  print(spi$meta$settings$p_max)
+  cat("Stop Reason:\n")
+  print(spi$meta$stop_reason)
+}
+
+
+```
+
+
 
 ```{r}
 ###Data Fabrication - AI generated
@@ -423,7 +448,15 @@ round(cor(X[, c(1, 5, 9)]), 2)   # across blocks: near zero
 ###Using simulation
 fit <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
 ###functionality proved
-print(fit)
 
+fittest1 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+fittest2 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+fittest3 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+
+```
+
+
+```{r}
+print(fit)
 ```
 

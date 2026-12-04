@@ -358,7 +358,7 @@ completed_depth <- d
 }
 
     meta <- list(
-    settings = list(p_max = p_max, q = q, m = m, family = family, seed = seed, quantile_type = quantile_type)),
+    settings = list(p_max = p_max, q = q, m = m, family = family, seed = seed, quantile_type     = quantile_type),
     final_depth = completed_depth,
     stop_reason = stop_reason,
     Reproducibility_information = c()
@@ -383,4 +383,47 @@ return(
 ```
 
 
+```{r}
+###Data Fabrication - AI generated
+set.seed(6210)
+
+n          <- 200   # observations
+n_blocks   <- 3     # correlated blocks
+block_size <- 4     # predictors per block
+n_noise    <- 6     # pure noise predictors
+noise_sd   <- 0.3   # within-block noise (smaller = stronger correlation)
+
+# Latent signals: one hidden variable per block
+Z <- matrix(rnorm(n * n_blocks), nrow = n, ncol = n_blocks)
+colnames(Z) <- paste0("Z", 1:n_blocks)
+
+# Observed block predictors: each is its block's latent signal plus small noise
+X_blocks <- do.call(cbind, lapply(1:n_blocks, function(b) {
+  Z[, b] + matrix(rnorm(n * block_size, sd = noise_sd), nrow = n, ncol = block_size)
+}))
+colnames(X_blocks) <- paste0("B", rep(1:n_blocks, each = block_size),
+                             "_", rep(1:block_size, times = n_blocks))
+
+# Noise predictors: unrelated to the response
+X_noise <- matrix(rnorm(n * n_noise), nrow = n, ncol = n_noise)
+colnames(X_noise) <- paste0("N", 1:n_noise)
+
+X <- cbind(X_blocks, X_noise)   # 200 x 18 numeric matrix
+
+# Response driven by the latent signals, not the observed predictors
+beta <- c(2, -1.5, 1)
+y <- as.numeric(Z %*% beta + rnorm(n, sd = 1))
+
+dim(X)
+round(cor(X[, 1:4]), 2)          # block 1: strong within-block correlation
+round(cor(X[, c(1, 5, 9)]), 2)   # across blocks: near zero
+```
+
+```{r}
+###Using simulation
+fit <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+###functionality proved
+print(fit)
+
+```
 

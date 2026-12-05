@@ -11,7 +11,7 @@
 
 <meta name="author" content="Zoë Little, Cale Johnson" />
 
-<meta name="date" content="2026-12-01" />
+<meta name="date" content="2026-12-04" />
 
 <title>Final Project - Group 5</title>
 
@@ -352,7 +352,7 @@ display: none;
 
 <h1 class="title toc-ignore">Final Project - Group 5</h1>
 <h4 class="author">Zoë Little, Cale Johnson</h4>
-<h4 class="date">2026-12-01</h4>
+<h4 class="date">2026-12-04</h4>
 
 </div>
 
@@ -397,7 +397,15 @@ To begin, we will first validate our inputs.</p>
     stop(&quot;X must be numeric.&quot;)
    }
 
-  #Check 4: Is Pmax greater than or equal to 1 but less than or equal to number of predictors?
+  #Check 4: Is Pmax greater than or equal to 1 but less than or equal to number of predictors,
+  #a numeric value, and an integer?
+  
+  if (!is.numeric(p_max) ||
+    length(p_max) != 1) {
+
+  stop(&quot;p_max must be a single numeric value.&quot;)
+
+}
    if (p_max &lt; 1) {
     stop(&quot;p_max must be greater than or equal to 1.&quot;)
   }
@@ -405,8 +413,22 @@ To begin, we will first validate our inputs.</p>
    if (p_max &gt; ncol(X)) {
     stop(&quot;p_max must be less than or equal to number of predictors in X.&quot;)
    }
+  
+  if (p_max %% 1 != 0) {
 
-  #Check 5: Is q greater than 0 but less than or equal to 1?
+  stop(&quot;p_max must be an integer.&quot;)
+
+}
+
+  #Check 5: Is q greater than 0 but less than or equal to 1 and is it an integer?
+  
+  if (!is.numeric(q) ||
+    length(q) != 1) {
+
+    stop(&quot;q must be a single numeric value.&quot;)
+
+  }
+  
    if (q &lt;= 0) {
     stop(&quot;q must be a positive nonzero number.&quot;)
   }
@@ -416,7 +438,7 @@ To begin, we will first validate our inputs.</p>
    }
 
   #Check 6: Is m a positive integer?
-  if (!is.numeric(m)) {
+  if (!is.null(m)) {
     
       if (!is.numeric(m) || m &lt;= 0 || m %% 1 != 0) {
     stop(&quot;m must be a positive integer.&quot;)
@@ -460,6 +482,10 @@ To begin, we will first validate our inputs.</p>
   group[[1]] &lt;- G1
 
   c1 &lt;- rep(NA_real_, p)
+  
+  set.seed(seed)
+  
+  #to start completed_depth for meta output later
 
   #Dimension 1 singleton model scoring
   for (j in seq_len(p)) {
@@ -482,6 +508,13 @@ To begin, we will first validate our inputs.</p>
     }
   criteria[[1]] &lt;- c1
   
+  #Checking invariant for dimension 1
+  
+  stopifnot(
+  length(criteria[[1]]) ==
+    nrow(group[[1]])
+)
+  
   #Screen criteria for threshold requirements
   
   threshold [1] &lt;- quantile (
@@ -499,17 +532,371 @@ To begin, we will first validate our inputs.</p>
   1
 ]
   
+completed_depth &lt;- 1
+
+stop_reason &lt;- &quot;Reached p_max.&quot;
   
-  meta &lt;- data.frame(
-    settings = c(p_max, q, m, family, seed, quantile_type),
-    final_depth = is.integer(p),
-    stop_reason = &quot;&quot;,
-    warnings = &quot;&quot;,
+  #Dimension 2 implementation
+
+if(p_max &gt; 1) {
+
+  for (d in 2:p_max) {
+    
+  parents &lt;- group[[d - 1]][
+    selected_group[[d - 1]],
+    ,
+    drop = FALSE
+  ]
+
+    # Stopping rule:
+  # no retained parents
+
+  if (nrow(parents) == 0) {
+
+    stop_reason &lt;- &quot;No retained parents.&quot;
+
+    break
+
+  }
+  
+children &lt;- list()  #changed from child to children
+ 
+ for (i in seq_len(nrow(parents))) {
+
+    parent &lt;- as.vector(
+    parents[i, ]
+)
+
+    # screened predictors not already present
+
+    addable &lt;- setdiff(
+      id_screening,
+      parent
+    )
+
+    for (a in addable) {
+
+      child &lt;- sort(
+        c(parent, a)
+      )
+
+      children[[length(children) + 1]] &lt;- child
+
+    }
+
+ }
+
+#if no children exist, break
+
+  if (length(children) == 0) {
+
+    stop_reason &lt;- &quot;No valid candidate models.&quot;
+
+    break
+
+  }
+
+#convert to a matrix - use do.call because we have a list of vectors
+  children_matrix &lt;- do.call(
+    rbind,
+    children
+  )
+
+#Removes duplicates - changing from nested for loop to simpler duplicate subsetting
+children_matrix &lt;- unique(
+  children_matrix
+)
+
+#Checking if children_matrix is grater than m, applying candidate gap and storing it in group for next loop iteraiton 
+
+ if (!is.null(m)) {
+
+    if (nrow(children_matrix) &gt; m) {
+
+      sampled_rows &lt;- sample(
+        seq_len(nrow(children_matrix)),
+        size = m
+      )
+
+      children_matrix &lt;-
+        children_matrix[
+          sampled_rows,
+          ,
+          drop = FALSE
+        ]
+
+    }
+
+ }
+
+  group[[d]] &lt;- children_matrix
+
+  #then storing candidates
+  
+  criterion_vector &lt;- rep(
+    NA_real_,
+    nrow(children_matrix)
+  )
+
+  for (i in seq_len(nrow(children_matrix))) {
+
+    subset &lt;- children_matrix[i, ]
+
+    predictor_data &lt;- X[
+      ,
+      subset,
+      drop = FALSE
+    ]
+
+model_df &lt;- as.data.frame(
+    predictor_data
+)
+
+model_df$y &lt;- y
+
+fit &lt;- lm(
+    y ~ .,
+    data = model_df
+)
+
+    criterion &lt;- eval_func(fit)
+    
+            if (!is.numeric(criterion) || length(criterion) != 1L) {
+      stop(&quot;evaluation function needs to be scalar.&quot;)
+            }
+    
+    if (!is.finite(criterion)) {
+
+    warning(
+      &quot;Non-finite criterion generated.&quot;
+    )
+
+}
+
+    criterion_vector[i] &lt;- criterion
+
+  }
+
+#Storing criteria 
+  
+  criteria[[d]] &lt;- criterion_vector
+  
+  #invariant check - validating row alignmnet
+  stopifnot(
+  length(criteria[[d]]) ==
+    nrow(group[[d]])
+)
+
+#Determining the threshold for each loop 
+  
+  threshold[d] &lt;- quantile(
+    criterion_vector,
+    probs = q,
+    type = quantile_type
+  )
+
+#Retain the qualifying rows for next iteration 
+  
+  selected_group[[d]] &lt;- which(
+    criterion_vector &lt;= threshold[d]
+  )
+  
+completed_depth &lt;- d
+  
+  }
+}
+
+    meta &lt;- list(
+    settings = list(p_max = p_max, q = q, m = m, family = family, seed = seed, quantile_type     = quantile_type),
+    final_depth = completed_depth,
+    stop_reason = stop_reason,
     Reproducibility_information = c()
   )
   
-  #Dimension 2 implementation goes here from 4.2
+    #Return spider object 
+return(
+  structure(
+    list(
+      group = group,
+      criteria = criteria,
+      selected_group = selected_group,
+      id_screening = id_screening,
+      threshold = threshold,
+      meta = meta
+    ),
+    class = &quot;spider&quot;
+  )
+)
+    
 }</code></pre>
+<pre class="r"><code>###Data Fabrication - AI generated
+set.seed(6210)
+
+n          &lt;- 200   # observations
+n_blocks   &lt;- 3     # correlated blocks
+block_size &lt;- 4     # predictors per block
+n_noise    &lt;- 6     # pure noise predictors
+noise_sd   &lt;- 0.3   # within-block noise (smaller = stronger correlation)
+
+# Latent signals: one hidden variable per block
+Z &lt;- matrix(rnorm(n * n_blocks), nrow = n, ncol = n_blocks)
+colnames(Z) &lt;- paste0(&quot;Z&quot;, 1:n_blocks)
+
+# Observed block predictors: each is its block&#39;s latent signal plus small noise
+X_blocks &lt;- do.call(cbind, lapply(1:n_blocks, function(b) {
+  Z[, b] + matrix(rnorm(n * block_size, sd = noise_sd), nrow = n, ncol = block_size)
+}))
+colnames(X_blocks) &lt;- paste0(&quot;B&quot;, rep(1:n_blocks, each = block_size),
+                             &quot;_&quot;, rep(1:block_size, times = n_blocks))
+
+# Noise predictors: unrelated to the response
+X_noise &lt;- matrix(rnorm(n * n_noise), nrow = n, ncol = n_noise)
+colnames(X_noise) &lt;- paste0(&quot;N&quot;, 1:n_noise)
+
+X &lt;- cbind(X_blocks, X_noise)   # 200 x 18 numeric matrix
+
+# Response driven by the latent signals, not the observed predictors
+beta &lt;- c(2, -1.5, 1)
+y &lt;- as.numeric(Z %*% beta + rnorm(n, sd = 1))
+
+dim(X)</code></pre>
+<pre><code>## [1] 200  18</code></pre>
+<pre class="r"><code>round(cor(X[, 1:4]), 2)          # block 1: strong within-block correlation</code></pre>
+<pre><code>##      B1_1 B1_2 B1_3 B1_4
+## B1_1 1.00 0.93 0.92 0.93
+## B1_2 0.93 1.00 0.93 0.94
+## B1_3 0.92 0.93 1.00 0.92
+## B1_4 0.93 0.94 0.92 1.00</code></pre>
+<pre class="r"><code>round(cor(X[, c(1, 5, 9)]), 2)   # across blocks: near zero</code></pre>
+<pre><code>##      B1_1  B2_1  B3_1
+## B1_1 1.00  0.00  0.09
+## B2_1 0.00  1.00 -0.11
+## B3_1 0.09 -0.11  1.00</code></pre>
+<pre class="r"><code>###Using simulation
+fit &lt;- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+###functionality proved
+print(fit)</code></pre>
+<pre><code>## $group
+## $group[[1]]
+##       [,1]
+##  [1,]    1
+##  [2,]    2
+##  [3,]    3
+##  [4,]    4
+##  [5,]    5
+##  [6,]    6
+##  [7,]    7
+##  [8,]    8
+##  [9,]    9
+## [10,]   10
+## [11,]   11
+## [12,]   12
+## [13,]   13
+## [14,]   14
+## [15,]   15
+## [16,]   16
+## [17,]   17
+## [18,]   18
+## 
+## $group[[2]]
+##       [,1] [,2]
+##  [1,]    1    2
+##  [2,]    1    3
+##  [3,]    1    4
+##  [4,]    1    5
+##  [5,]    2    3
+##  [6,]    2    4
+##  [7,]    2    5
+##  [8,]    3    4
+##  [9,]    3    5
+## [10,]    4    5
+## 
+## $group[[3]]
+##      [,1] [,2] [,3]
+## [1,]    1    2    5
+## [2,]    1    3    5
+## [3,]    1    4    5
+## [4,]    2    3    5
+## [5,]    2    4    5
+## [6,]    3    4    5
+## 
+## $group[[4]]
+##      [,1] [,2] [,3] [,4]
+## [1,]    1    2    3    5
+## [2,]    1    2    4    5
+## [3,]    2    3    4    5
+## 
+## 
+## $criteria
+## $criteria[[1]]
+##  [1]  890.3547  888.1467  900.9005  891.3573  963.7987  966.9709  965.5370
+##  [8]  965.7533  993.3390  992.3200  991.8111  989.8383 1020.6073 1020.6579
+## [15] 1020.6070 1019.3690 1020.5229 1020.3163
+## 
+## $criteria[[2]]
+##  [1] 884.0585 889.2906 886.1161 763.6478 888.7923 885.6145 757.5342 890.3293
+##  [9] 777.5361 757.7141
+## 
+## $criteria[[3]]
+## [1] 748.4307 757.4397 749.1589 755.6121 747.5074 753.9784
+## 
+## $criteria[[4]]
+## [1] 749.8887 745.5841 748.9576
+## 
+## 
+## $selected_group
+## $selected_group[[1]]
+## [1] 1 2 3 4 5
+## 
+## $selected_group[[2]]
+## [1]  4  7 10
+## 
+## $selected_group[[3]]
+## [1] 1 5
+## 
+## $selected_group[[4]]
+## [1] 2
+## 
+## 
+## $id_screening
+## [1] 1 2 3 4 5
+## 
+## $threshold
+## [1] 963.7987 763.6478 748.4307 745.5841
+## 
+## $meta
+## $meta$settings
+## $meta$settings$p_max
+## [1] 4
+## 
+## $meta$settings$q
+## [1] 0.25
+## 
+## $meta$settings$m
+## [1] 50
+## 
+## $meta$settings$family
+## [1] &quot;gaussian&quot;
+## 
+## $meta$settings$seed
+## [1] 6210
+## 
+## $meta$settings$quantile_type
+## [1] 1
+## 
+## 
+## $meta$final_depth
+## [1] 4
+## 
+## $meta$stop_reason
+## [1] &quot;Reached p_max.&quot;
+## 
+## $meta$Reproducibility_information
+## NULL
+## 
+## 
+## attr(,&quot;class&quot;)
+## [1] &quot;spider&quot;</code></pre>
 </div>
 
 

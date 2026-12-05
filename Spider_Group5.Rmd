@@ -866,7 +866,24 @@ Jaqsum <- function(spi) {
   mean(1 - apply(prs, 2, function(i) jac(models[[i[1]]], models[[i[2]]])))
 }
 ```
-
+Block recovery function
+```{r}
+block_recovery <- function(spi, blocks = list(1:4, 5:8, 9:12), noise = 13:18) {
+  out <- list()
+  for (d in seq_along(spi$group)) {
+    if (NROW(spi$group[[d]]) == 0) next
+    for (r in spi$selected_group[[d]]) {
+      m <- spi$group[[d]][r, ]
+      out[[length(out) + 1]] <- data.frame(
+        model      = paste0("{", paste(m, collapse = ", "), "}"),
+        blocks_hit = sum(sapply(blocks, function(b) any(m %in% b))),
+        noise_in   = sum(m %in% noise)
+      )
+    }
+  }
+  do.call(rbind, out)
+}
+```
 
 ```{r}
 ###Data Fabrication - AI generated
@@ -902,6 +919,8 @@ y <- as.numeric(Z %*% beta + rnorm(n, sd = 1))
 dim(X)
 round(cor(X[, 1:4]), 2)          # block 1: strong within-block correlation
 round(cor(X[, c(1, 5, 9)]), 2)   # across blocks: near zero
+
+
 ```
 
 ```{r}
@@ -916,9 +935,9 @@ print(fit)
 ```{r}
 ###functionality proved
 
-fittest1 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
-fittest2 <- spider(y, X, p_max = 4, q = 0.5, m = 50, seed = 6210)
-fittest3 <- spider(y, X, p_max = 4, q = 0.1, m = 50, seed = 6210)
+fittest1 <- spider(y, X, p_max = 4, q = 0.1, m = 50, seed = 6210)
+fittest2 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+fittest3 <- spider(y, X, p_max = 4, q = 0.5, m = 50, seed = 6210)
 ```
 
 Begin section 6 testing
@@ -929,13 +948,48 @@ fit2time <- system.time(fittest2 <- spider(y, X, p_max = 4, q = 0.25, m = 50, se
 fit3time <- system.time(fittest3 <- spider(y, X, p_max = 4, q = 0.5, m = 50, seed = 6210))
 
 ```
-
+Summary
 ```{r}
 summary(fittest1)
+print(fit1time)
+summary(fittest2)
+print(fit2time)
+summary(fittest3)
+print(fit3time)
 ```
+Rashomon sets
 ```{r}
-str(fittest1$group)
-sapply(fittest1$group, class)
+all_aic <- unlist(fittest1$criteria)
+rashomon <- which(all_aic <= min(all_aic) + 10) #10 seems to work well
+print(rashomon)
+all_aic <- unlist(fittest2$criteria)
+rashomon <- which(all_aic <= min(all_aic) + 10) 
+print(rashomon)
+all_aic <- unlist(fittest3$criteria)
+rashomon <- which(all_aic <= min(all_aic) + 10) 
+print(rashomon)
+```
+True Signal Blocks
+```{r}
+###Heavy AI usage zone
+block_recovery(fittest1)
+block_recovery(fittest2)
+block_recovery(fittest3)
+```
+
+
+Plots
+```{r}
+plot(fittest1)
+plot(fittest2)
+plot(fittest3)
+```
+
+```{r}
+all_aic <- unlist(fittest1$criteria)
+rashomon <- which(all_aic <= min(all_aic) + 10) #10 seems to work well
+print(all_aic)
+print(rashomon)
 ```
 
 

@@ -1,13 +1,43 @@
-# Final-Project---Group-5-
-Setting up repository for the final project so that we are ready to begin working on it when necessary. 
+# spider
 
-Note: repository created on November 10th.
+## Installation
 
-LLM usage links and brief description of how the LLM was used;
+```r
+# install.packages("remotes")
+remotes::install_github("AU-R-Programming/Final-Project---Group-5")
+```
 
-- Zoe:
-- Cale:
+## Example
 
-#Sources for Code
-1. Embedding images in .md file: Source - https://stackoverflow.com/a/25167279, Posted by r2evans, modified by community. See post 'Timeline' for change history, Retrieved 2026-11-25, License - CC BY-SA 4.0
-2. R operators: https://www.datacamp.com/doc/r/operators
+```{r example}
+set.seed(6210)
+n <- 100
+p <- 6
+
+X <- matrix(
+  rnorm(n * p),
+  nrow = n,
+  ncol = p
+)
+
+y <- 4 * X[,1] +
+     2 * X[,3] +
+     rnorm(n)
+
+fit <- spider(
+  y = y,
+  X = X,
+  p_max = 3,
+  q = 0.50,
+  m = NULL,
+  seed = 6210
+)
+
+fit$meta
+fit$threshold
+fit$id_screening
+fit$group[[1]]
+fit$criteria[[1]]
+fit$selected_group[[1]]
+```
+

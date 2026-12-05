@@ -405,7 +405,14 @@ To begin, we will first validate our inputs.</p>
 
   stop(&quot;p_max must be a single numeric value.&quot;)
 
-}
+  }
+  
+    if (p_max %% 1 != 0) {
+
+  stop(&quot;p_max must be an integer.&quot;)
+
+  }
+  
    if (p_max &lt; 1) {
     stop(&quot;p_max must be greater than or equal to 1.&quot;)
   }
@@ -414,13 +421,8 @@ To begin, we will first validate our inputs.</p>
     stop(&quot;p_max must be less than or equal to number of predictors in X.&quot;)
    }
   
-  if (p_max %% 1 != 0) {
 
-  stop(&quot;p_max must be an integer.&quot;)
-
-}
-
-  #Check 5: Is q greater than 0 but less than or equal to 1 and is it an integer?
+  #Check 5: Is q greater than 0 but less than or equal to 1?
   
   if (!is.numeric(q) ||
     length(q) != 1) {
@@ -508,7 +510,7 @@ To begin, we will first validate our inputs.</p>
     }
   criteria[[1]] &lt;- c1
   
-  #Checking invariant for dimension 1
+  #Invariant check
   
   stopifnot(
   length(criteria[[1]]) ==
@@ -607,6 +609,33 @@ children_matrix &lt;- unique(
   children_matrix
 )
 
+#Invariant 4
+stopifnot(
+
+  nrow(children_matrix) ==
+  nrow(unique(children_matrix))
+
+)
+
+
+#Invariant 1
+stopifnot(
+  ncol(children_matrix) == d
+)
+
+#Invariant 3
+
+stopifnot(
+  all(
+    apply(
+      children_matrix,
+      1,
+      function(x)
+        all(diff(x) &gt; 0)
+    )
+  )
+)
+
 #Checking if children_matrix is grater than m, applying candidate gap and storing it in group for next loop iteraiton 
 
  if (!is.null(m)) {
@@ -629,8 +658,9 @@ children_matrix &lt;- unique(
 
  }
 
-  group[[d]] &lt;- children_matrix
 
+  group[[d]] &lt;- children_matrix
+  
   #then storing candidates
   
   criterion_vector &lt;- rep(
@@ -665,23 +695,26 @@ fit &lt;- lm(
       stop(&quot;evaluation function needs to be scalar.&quot;)
             }
     
-    if (!is.finite(criterion)) {
+    #Invariant 13
+    
+if (!is.finite(criterion)) {
 
-    warning(
-      &quot;Non-finite criterion generated.&quot;
-    )
+ warning(
+   &quot;Non-finite criterion generated.&quot;
+ )
+
+ criterion &lt;- Inf
 
 }
-
     criterion_vector[i] &lt;- criterion
 
   }
 
-#Storing criteria 
+ #Storing criteria 
   
   criteria[[d]] &lt;- criterion_vector
   
-  #invariant check - validating row alignmnet
+ #Invariant 2
   stopifnot(
   length(criteria[[d]]) ==
     nrow(group[[d]])
@@ -701,11 +734,43 @@ fit &lt;- lm(
     criterion_vector &lt;= threshold[d]
   )
   
+  #invariant 5 
+  stopifnot(
+
+ all(
+  selected_group[[d]] &gt;= 1
+ ),
+
+ all(
+  selected_group[[d]] &lt;=
+   nrow(group[[d]])
+ )
+
+)
+  
 completed_depth &lt;- d
   
-  }
-}
+  #Invariant 6
+stopifnot(
 
+ all(
+
+  criteria[[d]][
+    selected_group[[d]]
+  ]
+
+  &lt;=
+
+  threshold[d]
+
+ )
+ 
+  
+  
+)
+
+}
+}
     meta &lt;- list(
     settings = list(p_max = p_max, q = q, m = m, family = family, seed = seed, quantile_type     = quantile_type),
     final_depth = completed_depth,
@@ -729,6 +794,273 @@ return(
 )
     
 }</code></pre>
+<pre class="r"><code>library(testthat)
+#Invariant 7
+
+test_that(&quot;every model has a retained parent&quot;, {
+
+  set.seed(123)
+
+  n &lt;- 50
+  p &lt;- 5
+
+  X &lt;- matrix(
+    rnorm(n * p),
+    nrow = n
+  )
+
+  y &lt;- 3 * X[,1] +
+       2 * X[,2] +
+       rnorm(n)
+
+  out &lt;- spider(
+    y = y,
+    X = X,
+    p_max = 3,
+    q = 0.5
+  )
+
+ for (d in 2:out$meta$final_depth) {
+    retained_parents &lt;-
+      out$group[[d - 1]][
+        out$selected_group[[d - 1]],
+        ,
+        drop = FALSE
+      ]
+    current_models &lt;- out$group[[d]]
+    for (i in seq_len(nrow(current_models))) {
+      child &lt;- current_models[i, ]
+      parent_found &lt;- FALSE
+      for (k in seq_along(child)) {
+        candidate_parent &lt;- child[-k]
+        if (
+          any(
+            apply(
+              retained_parents,
+              1,
+              function(x)
+                identical(
+                  as.numeric(x),
+                  as.numeric(candidate_parent)
+                )
+            )
+          )
+        ) {
+          parent_found &lt;- TRUE
+        }
+      }
+      expect_true(
+        parent_found
+      )
+    }
+  }
+})</code></pre>
+<pre><code>## Test passed with 4 successes 😸.</code></pre>
+<pre class="r"><code>#Invariant 8
+test_that(&quot;identical seeds reproduce results&quot;, {
+
+  set.seed(123)
+
+  n &lt;- 50
+  p &lt;- 5
+
+  X &lt;- matrix(
+    rnorm(n * p),
+    nrow = n,
+    ncol = p
+  )
+
+  y &lt;- 3 * X[,1] +
+       2 * X[,2] +
+       rnorm(n)
+
+  out1 &lt;- spider(
+    y = y,
+    X = X,
+    p_max = 3,
+    q = 0.5,
+    seed = 6210
+  )
+
+  out2 &lt;- spider(
+    y = y,
+    X = X,
+    p_max = 3,
+    q = 0.5,
+    seed = 6210
+  )
+
+  expect_identical(
+    out1$group,
+    out2$group
+  )
+
+})</code></pre>
+<pre><code>## Test passed with 1 success 😸.</code></pre>
+<pre class="r"><code>#Invariant 9
+test_that(
+  &quot;different seeds do not affect results when m is NULL&quot;,
+  {
+
+    set.seed(123)
+
+    n &lt;- 50
+    p &lt;- 5
+
+    X &lt;- matrix(
+      rnorm(n * p),
+      nrow = n,
+      ncol = p
+    )
+
+    y &lt;- 3 * X[,1] +
+         2 * X[,2] +
+         rnorm(n)
+
+    out1 &lt;- spider(
+      y = y,
+      X = X,
+      p_max = 3,
+      q = 0.5,
+      seed = 1,
+      m = NULL
+    )
+
+    out2 &lt;- spider(
+      y = y,
+      X = X,
+      p_max = 3,
+      q = 0.5,
+      seed = 999,
+      m = NULL
+    )
+
+    expect_identical(
+      out1$group,
+      out2$group
+    )
+
+  }
+)</code></pre>
+<pre><code>## Test passed with 1 success 😸.</code></pre>
+<pre class="r"><code>#Invariant 10
+test_that(&quot;single candidate retains matrix structure&quot;, {
+    
+    set.seed(123)
+
+    n &lt;- 50
+    p &lt;- 5
+
+    X &lt;- matrix(
+      rnorm(n * p),
+      nrow = n,
+      ncol = p
+    )
+
+    y &lt;- 3 * X[,1] +
+         2 * X[,2] +
+         rnorm(n)
+
+  out &lt;- spider(
+  y = y,
+  X = X,
+  p_max = 3,
+  q = 0.01
+)
+
+  for (d in seq_along(out$group)) {
+
+    g &lt;- out$group[[d]]
+
+    if (!is.null(g)) {
+
+      expect_true(
+        is.matrix(g)
+      )
+
+    }
+
+  }
+
+})</code></pre>
+<pre><code>## Test passed with 1 success 😸.</code></pre>
+<pre class="r"><code>#Invariant 11
+
+test_that(&quot;invalid p_max errors&quot;, {
+
+  expect_error(
+
+    spider(
+      y = rnorm(10),
+      X = matrix(rnorm(20),10,2),
+      p_max = 2.5,
+      q = 0.5
+    ),
+
+    &quot;p_max must be an integer&quot;
+
+  )
+
+})</code></pre>
+<pre><code>## Test passed with 1 success 🌈.</code></pre>
+<pre class="r"><code>test_that(&quot;invalid q errors&quot;, {
+
+  expect_error(
+
+    spider(
+      y = rnorm(10),
+      X = matrix(rnorm(20),10,2),
+      p_max = 2,
+      q = 2
+    ),
+
+    &quot;q must be less than or equal to 1&quot;
+
+  )
+
+})</code></pre>
+<pre><code>## Test passed with 1 success 🥳.</code></pre>
+<pre class="r"><code>test_that(&quot;incompatible X and y error&quot;, {
+
+  expect_error(
+
+    spider(
+      y = rnorm(8),
+      X = matrix(rnorm(20),10,2),
+      p_max = 2,
+      q = 0.5
+    ),
+
+    &quot;Length of y&quot;
+
+  )
+
+})</code></pre>
+<pre><code>## Test passed with 1 success 🌈.</code></pre>
+<pre class="r"><code>#Invariant 12
+
+test_that(&quot;ties are retained&quot;, {
+
+  criterion_vector &lt;- c(
+    1,
+    2,
+    2,
+    3
+  )
+
+  threshold &lt;- 2
+
+  retained &lt;- which(
+    criterion_vector &lt;= threshold
+  )
+
+  expect_equal(
+    retained,
+    c(1,2,3)
+  )
+
+})</code></pre>
+<pre><code>## Test passed with 1 success 🥇.</code></pre>
 <pre class="r"><code>###Data Fabrication - AI generated
 set.seed(6210)
 

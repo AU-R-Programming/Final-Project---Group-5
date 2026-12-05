@@ -26,3 +26,7 @@ Backtrace:
 
 #meaning the order of the p_max tests were not matched in the expected order. This was exposed by the invalid p_max error test because, with the example input, ncol = 2 and
 #p_max = 2.5, the range is tested before the type. In order to correct this behavior, the p_max check "p_max must be less than or equal to number of predictors in X." was made to be the final p_max check rather than the third.
+
+
+
+

@@ -984,12 +984,46 @@ plot(fittest1)
 plot(fittest2)
 plot(fittest3)
 ```
+end 6
+
+Begin 7
 
 ```{r}
-all_aic <- unlist(fittest1$criteria)
-rashomon <- which(all_aic <= min(all_aic) + 10) #10 seems to work well
-print(all_aic)
-print(rashomon)
+library(ISLR2)
+attach(College)
+```
+
+
+```{r}
+set.seed(6210)
+train_idx    <- sample(nrow(College), 620)
+CollegeTrain <- College[train_idx, ]
+CollegeTest  <- College[-train_idx, ]
+
+make_xy <- function(df, response = "Grad.Rate") {
+  y <- df[[response]]
+  preds <- df[, setdiff(names(df), response)]
+  preds$Private <- as.numeric(preds$Private == "Yes")   # factor -> 0/1
+  X <- as.matrix(preds)
+  list(X = X, y = y)
+}
+
+train <- make_xy(CollegeTrain)
+test  <- make_xy(CollegeTest)
+
+X_train <- train$X;  y_train <- train$y
+X_test  <- test$X;   y_test  <- test$y
+
+dim(X_train)   # 620 x 17
+
+
+fit_college <- spider(y_train, X_train, p_max = 5, q = 0.25, m = 50, seed = 6210)
+
+```
+The previous segment creates a Training set from the ISLR College data set and runs it through the SPIDER algorithm. Non-numeric values such as Private have been converted to  numeric equivalent when making the data set.
+
+```{r}
+summary(fit_college)
 ```
 
 

@@ -2,13 +2,16 @@ Package: FinalProjectGroup5
 Type: Package
 Title: SPIDER model-search algorithm - Group 5 
 Version: 0.1.0
-Authors@R: c(
-    person(
-      "Zoe", "Little", "Cale" Johnson"
-      email = "zjl0004@auburn.edu", "bcj0022@auburn.edu"
-      role = c("aut", "cre")
-    )
-  )
+Authors@R:
+    c(
+        person(
+            "Zoe", "Little",
+               email = "zjl0004@auburn.edu",
+               role = c("aut", "cre")),
+        person("Cale", "Johnson",
+             email = "bcj0022@auburn.edu",
+               role = "aut")
+)
 Description: This package implements the SPIDER model-search algorithm to screen and grow a set of
     candidate predictors based on a set threshold. This is achieved by retaining the best set of 
     fitted and screened singleton models to grow a new set set of parent models with one added 

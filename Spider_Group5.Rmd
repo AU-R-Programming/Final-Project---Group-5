@@ -742,7 +742,9 @@ best_model <- function(spi) {
   cat("AIC:", round(all_crit[best_i], 2), "\n")
 }
 
+```
 
+```{r}
 ###Print Spider
 print.spider <- function(spi) {
   
@@ -770,6 +772,9 @@ print.spider <- function(spi) {
   
 }
 
+```
+
+```{r}
 ###Summary Spider
 summary.spider <- function(spi) {
   #print all kept
@@ -824,7 +829,9 @@ summary.spider <- function(spi) {
   print(spi$meta$stop_reason)
   
 }
+```
 
+```{r}
 plot.spider <- function(spi) {
   keep <- !sapply(spi$group, is.null) # had a problem with null groups
   counts <- rbind(

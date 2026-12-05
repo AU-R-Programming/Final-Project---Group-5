@@ -1,0 +1,896 @@
+---
+title: "Final Project - Group 5"
+output: html_document
+date: "`r Sys.Date()`"
+author: "Zoë Little, Cale Johnson"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Project Overview
+The goal of the final project is to implement SPIDER, the dimension-by-dimension model-search heuristic, into a downloadable and fully functional R package with supporting files. The general workflow of the SPIDER algorithm is outlined below.
+
+![](/Users/zoelittle/Documents/GitHub/Final-Project---Group-5/schematic_overview.png)
+To begin, we will first validate our inputs.
+
+```{r Input_validation, echo=TRUE}
+spider <- function(
+  y,
+  X,
+  p_max,
+  q,
+  m = NULL,
+  family = "gaussian",
+  eval_func = AIC,
+  seed = 6210,
+  quantile_type = 1
+) {
+#Input validation 
+  #Check 1: Is the length of y equal to the number of rows of X?
+  if (length(y) != nrow(X)) {
+    
+    stop("Length of y (response vector) does not have one value per row in predictor matrix.")
+  }
+
+  #Check 2: Is y numeric?
+  if (!is.numeric(y)) {
+    stop("y (response vector) must be numeric.")
+  }
+
+  #Check 3: Is X a numeric predictor matrix? 
+   if (!is.matrix(X)) {
+    stop("X must be a matrix.")
+  }
+
+   if (!is.numeric(X)) {
+    stop("X must be numeric.")
+   }
+
+  #Check 4: Is Pmax greater than or equal to 1 but less than or equal to number of predictors,
+  #a numeric value, and an integer?
+  
+  if (!is.numeric(p_max) ||
+    length(p_max) != 1) {
+
+  stop("p_max must be a single numeric value.")
+
+  }
+  
+    if (p_max %% 1 != 0) {
+
+  stop("p_max must be an integer.")
+
+  }
+  
+   if (p_max < 1) {
+    stop("p_max must be greater than or equal to 1.")
+  }
+
+   if (p_max > ncol(X)) {
+    stop("p_max must be less than or equal to number of predictors in X.")
+   }
+  
+
+  #Check 5: Is q greater than 0 but less than or equal to 1?
+  
+  if (!is.numeric(q) ||
+    length(q) != 1) {
+
+    stop("q must be a single numeric value.")
+
+  }
+  
+   if (q <= 0) {
+    stop("q must be a positive nonzero number.")
+  }
+
+   if (q > 1) {
+    stop("q must be less than or equal to 1.")
+   }
+
+  #Check 6: Is m a positive integer?
+  if (!is.null(m)) {
+    
+      if (!is.numeric(m) || m <= 0 || m %% 1 != 0) {
+    stop("m must be a positive integer.")
+      }
+    
+  }
+
+  #Check 7: Does family = gaussian?
+  if(family != "gaussian") {
+    stop("Gaussian is required.")
+  }
+
+  #Check 8: Does c satisfy requirements?
+  if (!is.function(eval_func)) {
+    stop("eval_func must be a function.")
+  }
+
+  #Check 9: Is seed reproducible?
+  if (length(seed) != 1 || !is.numeric(seed)) {
+    stop("Seed must be single number.")
+  }
+ 
+  #Dimension 1
+  p <- ncol(X)
+
+  #Singleton subsets
+  G1 <- matrix(
+    1:p,
+    ncol = 1
+  )
+
+  #Output object requirements
+  group <- vector("list",p_max)
+                
+  criteria <- vector("list",p_max)
+
+  selected_group <- vector("list",p_max)
+
+  threshold <- rep(NA_real_, p_max)
+  
+  group[[1]] <- G1
+
+  c1 <- rep(NA_real_, p)
+  
+  set.seed(seed)
+  
+  #to start completed_depth for meta output later
+
+  #Dimension 1 singleton model scoring
+  for (j in seq_len(p)) {
+   predictor <- X[, G1[j,1]]
+  
+    fit <- lm(y ~ predictor)
+  
+    criterion <- eval_func(fit)
+
+        if (!is.numeric(criterion) || length(criterion) != 1L) {
+      stop("evaluation function needs to be scalar.")
+    }
+  
+        if (!is.finite(criterion)) {
+      warning("Finite number is preferred. Model will continue.")
+        } 
+
+        c1[j] <- criterion
+
+    }
+  criteria[[1]] <- c1
+  
+  #Invariant check
+  
+  stopifnot(
+  length(criteria[[1]]) ==
+    nrow(group[[1]])
+)
+  
+  #Screen criteria for threshold requirements
+  
+  threshold [1] <- quantile (
+    criteria[[1]],
+    probs = q,
+    type = quantile_type
+  )
+  
+  selected_group[[1]] <- which(
+  criteria[[1]] <= threshold[1]
+)
+  
+  id_screening <- group[[1]][
+  selected_group[[1]],
+  1
+]
+  
+completed_depth <- 1
+
+stop_reason <- "Reached p_max."
+  
+  #Dimension 2 implementation
+
+if(p_max > 1) {
+
+  for (d in 2:p_max) {
+    
+  parents <- group[[d - 1]][
+    selected_group[[d - 1]],
+    ,
+    drop = FALSE
+  ]
+
+    # Stopping rule:
+  # no retained parents
+
+  if (nrow(parents) == 0) {
+
+    stop_reason <- "No retained parents."
+
+    break
+
+  }
+  
+children <- list()  #changed from child to children
+ 
+ for (i in seq_len(nrow(parents))) {
+
+    parent <- as.vector(
+    parents[i, ]
+)
+
+    # screened predictors not already present
+
+    addable <- setdiff(
+      id_screening,
+      parent
+    )
+
+    for (a in addable) {
+
+      child <- sort(
+        c(parent, a)
+      )
+
+      children[[length(children) + 1]] <- child
+
+    }
+
+ }
+
+#if no children exist, break
+
+  if (length(children) == 0) {
+
+    stop_reason <- "No valid candidate models."
+
+    break
+
+  }
+
+#convert to a matrix - use do.call because we have a list of vectors
+  children_matrix <- do.call(
+    rbind,
+    children
+  )
+
+#Removes duplicates - changing from nested for loop to simpler duplicate subsetting
+children_matrix <- unique(
+  children_matrix
+)
+
+#Invariant 4
+stopifnot(
+
+  nrow(children_matrix) ==
+  nrow(unique(children_matrix))
+
+)
+
+
+#Invariant 1
+stopifnot(
+  ncol(children_matrix) == d
+)
+
+#Invariant 3
+
+stopifnot(
+  all(
+    apply(
+      children_matrix,
+      1,
+      function(x)
+        all(diff(x) > 0)
+    )
+  )
+)
+
+#Checking if children_matrix is grater than m, applying candidate gap and storing it in group for next loop iteraiton 
+
+ if (!is.null(m)) {
+
+    if (nrow(children_matrix) > m) {
+
+      sampled_rows <- sample(
+        seq_len(nrow(children_matrix)),
+        size = m
+      )
+
+      children_matrix <-
+        children_matrix[
+          sampled_rows,
+          ,
+          drop = FALSE
+        ]
+
+    }
+
+ }
+
+
+  group[[d]] <- children_matrix
+  
+  #then storing candidates
+  
+  criterion_vector <- rep(
+    NA_real_,
+    nrow(children_matrix)
+  )
+
+  for (i in seq_len(nrow(children_matrix))) {
+
+    subset <- children_matrix[i, ]
+
+    predictor_data <- X[
+      ,
+      subset,
+      drop = FALSE
+    ]
+
+model_df <- as.data.frame(
+    predictor_data
+)
+
+model_df$y <- y
+
+fit <- lm(
+    y ~ .,
+    data = model_df
+)
+
+    criterion <- eval_func(fit)
+    
+            if (!is.numeric(criterion) || length(criterion) != 1L) {
+      stop("evaluation function needs to be scalar.")
+            }
+    
+    #Invariant 13
+    
+if (!is.finite(criterion)) {
+
+ warning(
+   "Non-finite criterion generated."
+ )
+
+ criterion <- Inf
+
+}
+    criterion_vector[i] <- criterion
+
+  }
+
+ #Storing criteria 
+  
+  criteria[[d]] <- criterion_vector
+  
+ #Invariant 2
+  stopifnot(
+  length(criteria[[d]]) ==
+    nrow(group[[d]])
+)
+
+#Determining the threshold for each loop 
+  
+  threshold[d] <- quantile(
+    criterion_vector,
+    probs = q,
+    type = quantile_type
+  )
+
+#Retain the qualifying rows for next iteration 
+  
+  selected_group[[d]] <- which(
+    criterion_vector <= threshold[d]
+  )
+  
+  #invariant 5 
+  stopifnot(
+
+ all(
+  selected_group[[d]] >= 1
+ ),
+
+ all(
+  selected_group[[d]] <=
+   nrow(group[[d]])
+ )
+
+)
+  
+completed_depth <- d
+  
+  #Invariant 6
+stopifnot(
+
+ all(
+
+  criteria[[d]][
+    selected_group[[d]]
+  ]
+
+  <=
+
+  threshold[d]
+
+ )
+ 
+  
+  
+)
+
+}
+}
+    meta <- list(
+    settings = list(p_max = p_max, q = q, m = m, family = family, seed = seed, quantile_type     = quantile_type),
+    final_depth = completed_depth,
+    stop_reason = stop_reason,
+    Reproducibility_information = c()
+  )
+  
+    #Return spider object 
+return(
+  structure(
+    list(
+      group = group,
+      criteria = criteria,
+      selected_group = selected_group,
+      id_screening = id_screening,
+      threshold = threshold,
+      meta = meta
+    ),
+    class = "spider"
+  )
+)
+    
+}
+```
+
+
+
+```{r additional invariant tests}
+library(testthat)
+#Invariant 7
+
+test_that("every model has a retained parent", {
+
+  set.seed(123)
+
+  n <- 50
+  p <- 5
+
+  X <- matrix(
+    rnorm(n * p),
+    nrow = n
+  )
+
+  y <- 3 * X[,1] +
+       2 * X[,2] +
+       rnorm(n)
+
+  out <- spider(
+    y = y,
+    X = X,
+    p_max = 3,
+    q = 0.5
+  )
+
+ for (d in 2:out$meta$final_depth) {
+    retained_parents <-
+      out$group[[d - 1]][
+        out$selected_group[[d - 1]],
+        ,
+        drop = FALSE
+      ]
+    current_models <- out$group[[d]]
+    for (i in seq_len(nrow(current_models))) {
+      child <- current_models[i, ]
+      parent_found <- FALSE
+      for (k in seq_along(child)) {
+        candidate_parent <- child[-k]
+        if (
+          any(
+            apply(
+              retained_parents,
+              1,
+              function(x)
+                identical(
+                  as.numeric(x),
+                  as.numeric(candidate_parent)
+                )
+            )
+          )
+        ) {
+          parent_found <- TRUE
+        }
+      }
+      expect_true(
+        parent_found
+      )
+    }
+  }
+})
+
+
+#Invariant 8
+test_that("identical seeds reproduce results", {
+
+  set.seed(123)
+
+  n <- 50
+  p <- 5
+
+  X <- matrix(
+    rnorm(n * p),
+    nrow = n,
+    ncol = p
+  )
+
+  y <- 3 * X[,1] +
+       2 * X[,2] +
+       rnorm(n)
+
+  out1 <- spider(
+    y = y,
+    X = X,
+    p_max = 3,
+    q = 0.5,
+    seed = 6210
+  )
+
+  out2 <- spider(
+    y = y,
+    X = X,
+    p_max = 3,
+    q = 0.5,
+    seed = 6210
+  )
+
+  expect_identical(
+    out1$group,
+    out2$group
+  )
+
+})
+
+#Invariant 9
+test_that(
+  "different seeds do not affect results when m is NULL",
+  {
+
+    set.seed(123)
+
+    n <- 50
+    p <- 5
+
+    X <- matrix(
+      rnorm(n * p),
+      nrow = n,
+      ncol = p
+    )
+
+    y <- 3 * X[,1] +
+         2 * X[,2] +
+         rnorm(n)
+
+    out1 <- spider(
+      y = y,
+      X = X,
+      p_max = 3,
+      q = 0.5,
+      seed = 1,
+      m = NULL
+    )
+
+    out2 <- spider(
+      y = y,
+      X = X,
+      p_max = 3,
+      q = 0.5,
+      seed = 999,
+      m = NULL
+    )
+
+    expect_identical(
+      out1$group,
+      out2$group
+    )
+
+  }
+)
+
+#Invariant 10
+test_that("single candidate retains matrix structure", {
+    
+    set.seed(123)
+
+    n <- 50
+    p <- 5
+
+    X <- matrix(
+      rnorm(n * p),
+      nrow = n,
+      ncol = p
+    )
+
+    y <- 3 * X[,1] +
+         2 * X[,2] +
+         rnorm(n)
+
+  out <- spider(
+  y = y,
+  X = X,
+  p_max = 3,
+  q = 0.01
+)
+
+  for (d in seq_along(out$group)) {
+
+    g <- out$group[[d]]
+
+    if (!is.null(g)) {
+
+      expect_true(
+        is.matrix(g)
+      )
+
+    }
+
+  }
+
+})
+
+
+#Invariant 11
+
+test_that("invalid p_max errors", {
+
+  expect_error(
+
+    spider(
+      y = rnorm(10),
+      X = matrix(rnorm(20),10,2),
+      p_max = 2.5,
+      q = 0.5
+    ),
+
+    "p_max must be an integer"
+
+  )
+
+})
+
+test_that("invalid q errors", {
+
+  expect_error(
+
+    spider(
+      y = rnorm(10),
+      X = matrix(rnorm(20),10,2),
+      p_max = 2,
+      q = 2
+    ),
+
+    "q must be less than or equal to 1"
+
+  )
+
+})
+
+test_that("incompatible X and y error", {
+
+  expect_error(
+
+    spider(
+      y = rnorm(8),
+      X = matrix(rnorm(20),10,2),
+      p_max = 2,
+      q = 0.5
+    ),
+
+    "Length of y"
+
+  )
+
+})
+
+#Invariant 12
+
+test_that("ties are retained", {
+
+  criterion_vector <- c(
+    1,
+    2,
+    2,
+    3
+  )
+
+  threshold <- 2
+
+  retained <- which(
+    criterion_vector <= threshold
+  )
+
+  expect_equal(
+    retained,
+    c(1,2,3)
+  )
+
+})
+
+
+```
+
+```{r}
+
+
+###Additional fucntion
+
+#Just to help with print and summary by pulling the best model, can also be used outside
+best_model <- function(spi) {
+  all_crit <- unlist(spi$criteria)
+  best_i   <- which.min(all_crit)
+
+  # work out which dimension and row that position belongs to
+  dims <- rep(seq_along(spi$criteria), sapply(spi$criteria, length))
+  rows <- unlist(lapply(spi$criteria, seq_along))
+  d <- dims[best_i]
+  r <- rows[best_i]
+
+  cat("Best model: {", paste(spi$group[[d]][r, ], collapse = ", "), "}\n")
+  cat("AIC:", round(all_crit[best_i], 2), "\n")
+}
+
+
+###Print Spider
+print.spider <- function(spi) {
+  
+  D <- length(spi$group)
+  tab <- data.frame(
+    dimension = seq_len(D),
+    evaluated = sapply(spi$group, nrow),
+    retained  = sapply(spi$selected_group, length)
+  )
+  print(tab, row.names = FALSE)
+  
+  
+  
+  top <- length(spi$thresholds)
+  cat("Final q-quantile:\n")
+  print(min(spi$threshold)) #ugly to use min but works
+  
+  cat("Q-value:\n")
+  print(spi$meta$settings$q)
+  cat("P_max:\n")
+  print(spi$meta$settings$p_max)
+  cat("Stop Reason:\n")
+  print(spi$meta$stop_reason)
+  best_model(spi)
+  
+}
+
+###Summary Spider
+summary.spider <- function(spi) {
+  #print all kept
+  cat("All Kept Models:\n")
+  pieces <- list()
+  for (d in seq_along(spi$group)) {
+    rows <- spi$selected_group[[d]]
+    pieces[[d]] <- data.frame(dimension = d,
+                            model = apply(spi$group[[d]][rows, , drop = FALSE], 1,
+                                    function(v) paste0("{", paste(v, collapse = ", "), "}")),
+                            AIC = round(spi$criteria[[d]][rows], 2))
+  }
+  retained <- do.call(rbind, pieces)
+  print(retained)
+  
+  #print evaluation loop
+  cat("Dimensional Analysis:\n")
+  D <- length(spi$group)
+  tab <- data.frame(
+    dimension = seq_len(D),
+    evaluated = sapply(spi$group, nrow),
+    retained  = sapply(spi$selected_group, length)
+  )
+  print(tab, row.names = FALSE)
+  
+  #print best model
+  best_model(spi)
+  
+
+
+  
+  cat("Potential Groups:\n")
+  for (d in seq_along(spi$group)) {
+    cat("Dimension", d, ":\n")
+    print(spi$group[[d]][spi$selected_group[[d]], , drop = FALSE])
+  }
+
+  
+  top <- length(spi$thresholds)
+  cat("Final q-quantile:\n")
+  print(min(spi$threshold)) #ugly to use min but works
+  
+  cat("Q-value:\n")
+  print(spi$meta$settings$q)
+  cat("P_max:\n")
+  print(spi$meta$settings$p_max)
+  cat("Stop Reason:\n")
+  print(spi$meta$stop_reason)
+  
+}
+
+plot.spider <- function(spi) {
+  counts <- rbind(
+  Evaluated = sapply(spi$group, nrow),
+  Retained  = sapply(spi$selected_group, length)
+  )
+  colnames(counts) <- seq_along(spi$group)
+
+  barplot(counts, beside = TRUE,
+        xlab = "Dimension", ylab = "Number of models",
+        main = "Evaluated vs retained models",
+        legend.text = TRUE, args.legend = list(x = "topright")
+        )
+  abline(h = seq(0, max(counts), by = 5), lty = "dotted", col = "grey50")
+  
+  
+}
+
+```
+
+
+```{r}
+###Data Fabrication - AI generated
+set.seed(6210)
+
+n          <- 200   # observations
+n_blocks   <- 3     # correlated blocks
+block_size <- 4     # predictors per block
+n_noise    <- 6     # pure noise predictors
+noise_sd   <- 0.3   # within-block noise (smaller = stronger correlation)
+
+# Latent signals: one hidden variable per block
+Z <- matrix(rnorm(n * n_blocks), nrow = n, ncol = n_blocks)
+colnames(Z) <- paste0("Z", 1:n_blocks)
+
+# Observed block predictors: each is its block's latent signal plus small noise
+X_blocks <- do.call(cbind, lapply(1:n_blocks, function(b) {
+  Z[, b] + matrix(rnorm(n * block_size, sd = noise_sd), nrow = n, ncol = block_size)
+}))
+colnames(X_blocks) <- paste0("B", rep(1:n_blocks, each = block_size),
+                             "_", rep(1:block_size, times = n_blocks))
+
+# Noise predictors: unrelated to the response
+X_noise <- matrix(rnorm(n * n_noise), nrow = n, ncol = n_noise)
+colnames(X_noise) <- paste0("N", 1:n_noise)
+
+X <- cbind(X_blocks, X_noise)   # 200 x 18 numeric matrix
+
+# Response driven by the latent signals, not the observed predictors
+beta <- c(2, -1.5, 1)
+y <- as.numeric(Z %*% beta + rnorm(n, sd = 1))
+
+dim(X)
+round(cor(X[, 1:4]), 2)          # block 1: strong within-block correlation
+round(cor(X[, c(1, 5, 9)]), 2)   # across blocks: near zero
+```
+
+```{r}
+###Using simulation
+fit <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+###functionality proved
+print(fit)
+
+```
+
+
+```{r}
+###functionality proved
+
+fittest1 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+fittest2 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+fittest3 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+```
+

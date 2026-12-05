@@ -742,7 +742,9 @@ best_model <- function(spi) {
   cat("AIC:", round(all_crit[best_i], 2), "\n")
 }
 
+```
 
+```{r}
 ###Print Spider
 print.spider <- function(spi) {
   
@@ -770,12 +772,17 @@ print.spider <- function(spi) {
   
 }
 
+```
+
+```{r}
 ###Summary Spider
 summary.spider <- function(spi) {
   #print all kept
+  
+  ok <- which(sapply(spi$group, NROW) > 0) #handles empty rows from low q
   cat("All Kept Models:\n")
   pieces <- list()
-  for (d in seq_along(spi$group)) {
+  for (d in ok) {
     rows <- spi$selected_group[[d]]
     pieces[[d]] <- data.frame(dimension = d,
                             model = apply(spi$group[[d]][rows, , drop = FALSE], 1,
@@ -789,9 +796,9 @@ summary.spider <- function(spi) {
   cat("Dimensional Analysis:\n")
   D <- length(spi$group)
   tab <- data.frame(
-    dimension = seq_len(D),
-    evaluated = sapply(spi$group, nrow),
-    retained  = sapply(spi$selected_group, length)
+    dimension = ok,
+    evaluated = sapply(spi$group[ok], nrow),
+    retained  = sapply(spi$selected_group[ok], length)
   )
   print(tab, row.names = FALSE)
   
@@ -802,11 +809,13 @@ summary.spider <- function(spi) {
 
   
   cat("Potential Groups:\n")
-  for (d in seq_along(spi$group)) {
+  for (d in ok) {
     cat("Dimension", d, ":\n")
     print(spi$group[[d]][spi$selected_group[[d]], , drop = FALSE])
   }
 
+  cat("Total# Models Evaluated:\n")
+  print(sum(tab$evaluated))
   
   top <- length(spi$thresholds)
   cat("Final q-quantile:\n")
@@ -820,10 +829,13 @@ summary.spider <- function(spi) {
   print(spi$meta$stop_reason)
   
 }
+```
 
+```{r}
 plot.spider <- function(spi) {
+  keep <- !sapply(spi$group, is.null) # had a problem with null groups
   counts <- rbind(
-  Evaluated = sapply(spi$group, nrow),
+  Evaluated = sapply(spi$group, NROW),
   Retained  = sapply(spi$selected_group, length)
   )
   colnames(counts) <- seq_along(spi$group)
@@ -838,6 +850,21 @@ plot.spider <- function(spi) {
   
 }
 
+```
+
+Pairwise Jaccard diversity function
+```{r}
+Jaqsum <- function(spi) {
+  models <- unlist(lapply(seq_along(spi$group), function(d)
+  split(fit$group[[d]][spi$selected_group[[d]], , drop = FALSE],
+        seq_along(spi$selected_group[[d]]))), recursive = FALSE)
+  jac <- function(a, b) length(intersect(a, b)) / length(union(a, b))
+  prs <- combn(length(models), 2)
+  cat("Pairwise Jaccard diversity of ")
+  cat(deparse(substitute(spi)))
+  cat(":\n")
+  mean(1 - apply(prs, 2, function(i) jac(models[[i[1]]], models[[i[2]]])))
+}
 ```
 
 
@@ -890,7 +917,25 @@ print(fit)
 ###functionality proved
 
 fittest1 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
-fittest2 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
-fittest3 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210)
+fittest2 <- spider(y, X, p_max = 4, q = 0.5, m = 50, seed = 6210)
+fittest3 <- spider(y, X, p_max = 4, q = 0.1, m = 50, seed = 6210)
 ```
+
+Begin section 6 testing
+```{r}
+#Fit 3 models While recording time
+fit1time <- system.time(fittest1 <- spider(y, X, p_max = 4, q = 0.1, m = 50, seed = 6210))
+fit2time <- system.time(fittest2 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210))
+fit3time <- system.time(fittest3 <- spider(y, X, p_max = 4, q = 0.5, m = 50, seed = 6210))
+
+```
+
+```{r}
+summary(fittest1)
+```
+```{r}
+str(fittest1$group)
+sapply(fittest1$group, class)
+```
+
 

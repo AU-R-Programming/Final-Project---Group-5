@@ -7,6 +7,7 @@ author: "Zoë Little, Cale Johnson"
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
+install.packages("ISLR2")
 ```
 
 ## Project Overview
@@ -486,7 +487,7 @@ print.spider <- function(spi) {
   
   top <- length(spi$thresholds)
   cat("Final q-quantile:\n")
-  print(min(spi$threshold)) #ugly to use min but works
+  print(min(spi$thresholds)) #ugly to use min but works
   
   cat("Q-value:\n")
   print(spi$meta$settings$q)
@@ -612,7 +613,7 @@ block_recovery <- function(spi, blocks = list(1:4, 5:8, 9:12), noise = 13:18) {
 ```
 
 ```{r}
-###Data Fabrication - AI generated
+###Data Fabrication - Heavy AI generated
 set.seed(6210)
 
 n          <- 200   # observations
@@ -648,6 +649,8 @@ round(cor(X[, c(1, 5, 9)]), 2)   # across blocks: near zero
 
 
 ```
+The data generation code works by creating a set number of 'blocks' of predictors. Each Predictor is created to be correlated to the Y by a set function with some randomness, predictors in the same block use the same main function. There are also some noise predictors, thatare unrelated to the Y. All predictors in the same block will be interchangable, as they record the same base relationship.
+
 
 ```{r}
 ###Using simulation
@@ -672,7 +675,9 @@ Begin section 6 testing
 fit1time <- system.time(fittest1 <- spider(y, X, p_max = 4, q = 0.1, m = 50, seed = 6210))
 fit2time <- system.time(fittest2 <- spider(y, X, p_max = 4, q = 0.25, m = 50, seed = 6210))
 fit3time <- system.time(fittest3 <- spider(y, X, p_max = 4, q = 0.5, m = 50, seed = 6210))
-
+print(fit1time)
+print(fit2time)
+print(fit3time)
 ```
 Summary
 ```{r}
@@ -718,4 +723,575 @@ print(all_aic)
 print(rashomon)
 ```
 
+From the data we can see here, out function is effective at pulling from different predictor blocks, rather than just relying on a single block for its predictions.
+
+When we change the q value to be narrower, we see a sharp decrease in the amount of models retained at each step, with our most narrow model cutting off enough in the first round to permanently limit its pool to a small size. As we increase q and broaden then exploration, we see more models kept each round, as well as a rapidly increasing rather than decreasing amount of models evaluated at each step as the amount of models generated overtakes the amount culled, though this would like see a reduction as the maximum dimension size for our data is approached.
+End 6
+
+Begin 7
+
+```{r}
+library(ISLR2)
+attach(College)
+```
+
+
+```{r}
+set.seed(6210)
+train_idx    <- sample(nrow(College), 620)
+CollegeTrain <- College[train_idx, ]
+CollegeTest  <- College[-train_idx, ]
+
+make_xy <- function(df, response = "Grad.Rate") {
+  y <- df[[response]]
+  preds <- df[, setdiff(names(df), response)]
+  preds$Private <- as.numeric(preds$Private == "Yes")   # factor -> 0/1
+  X <- as.matrix(preds)
+  list(X = X, y = y)
+}
+
+train <- make_xy(CollegeTrain)
+test  <- make_xy(CollegeTest)
+
+X_train <- train$X;  y_train <- train$y
+X_test  <- test$X;   y_test  <- test$y
+
+dim(X_train)   # 620 x 17
+
+
+fit_college <- spider(y_train, X_train, p_max = 5, q = 0.25, m = 50, seed = 6210)
+
+```
+The previous segment creates a Training set from the ISLR College data set and runs it through the SPIDER algorithm. Non-numeric values such as Private have been converted to  numeric equivalent when making the data set.
+
+```{r}
+summary(fit_college)
+all_aic <- unlist(fit_college$criteria)
+dims <- rep(seq_along(fit_college$criteria), sapply(fit_college$criteria, length))
+rows <- unlist(lapply(fit_college$criteria, seq_along))
+
+rashomonCol <- which(all_aic <= min(all_aic) + 10)
+
+rashomon_set <- data.frame(
+  dimension = dims[rashomonCol],
+  model = sapply(rashomonCol, function(i)
+    paste(colnames(X_train)[fit_college$group[[dims[i]]][rows[i], ]], collapse = " + ")),
+  AIC = round(all_aic[rashomonCol], 2),
+  delta_AIC = round(all_aic[rashomonCol] - min(all_aic), 2)
+)
+
+rashomon_set <- rashomon_set[order(rashomon_set$AIC), ]
+print(rashomon_set, row.names = FALSE)
+```
+plot
+```{r}
+plot(fit_college)
+```
+
+Refit 
+```{r}
+# 1. Rashomon set: every evaluated model within delta AIC of the best
+delta <- 10
+all_aic <- unlist(fit_college$criteria)
+dims <- rep(seq_along(fit_college$criteria), sapply(fit_college$criteria, length))
+rows <- unlist(lapply(fit_college$criteria, seq_along))
+in_set <- which(all_aic <= min(all_aic) + delta)
+
+rash_models <- lapply(in_set, function(i) fit_college$group[[dims[i]]][rows[i], ])
+
+# 2. Refit each one on the complete training set
+train_df <- data.frame(y = y_train, X_train)
+test_df  <- data.frame(X_test)
+
+refits <- lapply(rash_models, function(cols) {
+  vars <- colnames(X_train)[cols]
+  lm(reformulate(vars, response = "y"), data = train_df)
+})
+
+# 3. Summarize: predictors, training AIC, test RMSE
+results <- data.frame(
+  model     = sapply(rash_models, function(cols) paste(colnames(X_train)[cols], collapse = " + ")),
+  train_AIC = sapply(refits, AIC),
+  test_RMSE = sapply(refits, function(f) sqrt(mean((y_test - predict(f, newdata = test_df))^2)))
+)
+results[order(results$test_RMSE), ]
+```
+```{r}
+# Rashomon models as vectors of predictor names
+rash_models <- lapply(rashomonCol, function(i)
+  colnames(X_train)[fit_college$group[[dims[i]]][rows[i], ]])
+model_labels <- sapply(rash_models, paste, collapse = " + ")
+
+## 1. Test RMSE for every final model
+train_df <- data.frame(y = y_train, X_train)
+test_df  <- data.frame(X_test)
+
+rmse <- sapply(rash_models, function(vars) {
+  f <- lm(reformulate(vars, response = "y"), data = train_df)   # refit on full training set
+  sqrt(mean((y_test - predict(f, newdata = test_df))^2))
+})
+
+rmse_table <- data.frame(model = model_labels,
+                         AIC = round(all_aic[rashomonCol], 2),
+                         test_RMSE = round(rmse, 2))
+print(rmse_table[order(rmse_table$test_RMSE), ], row.names = FALSE)
+
+## 2a. Predictor-frequency table: how often each predictor appears in the set
+freq <- sort(table(unlist(rash_models)), decreasing = TRUE)
+freq_table <- data.frame(predictor  = names(freq),
+                         count      = as.integer(freq),
+                         proportion = round(as.integer(freq) / length(rash_models), 2))
+print(freq_table, row.names = FALSE)
+
+## 2b. Pairwise Jaccard distances between models
+jaccard_dist <- function(a, b) 1 - length(intersect(a, b)) / length(union(a, b))
+k <- length(rash_models)
+J <- outer(seq_len(k), seq_len(k),
+           Vectorize(function(i, j) jaccard_dist(rash_models[[i]], rash_models[[j]])))
+dimnames(J) <- list(paste0("M", seq_len(k)), paste0("M", seq_len(k)))
+print(round(J, 2))
+
+cat("Mean pairwise Jaccard distance:", round(mean(J[upper.tri(J)]), 3), "\n")
+```
+As you can see here, the models from the Rashomon set do not deviate from each other greatly. This is evidence that Rashomo models usually do not harm the overall out of a system due to adding additional models. In this case, we see heavy overlap between the priditors used by the final models, showing that Rashomon models will not always allow us avoid reliance on a set group of predictors.That said, the rate at which Top25perc and Top10perc does showcase Rashomons set ability to switch out predictors that are interchangeable without effecting predictive accuracy.
+
+end 7
+
+Start 8
+
+```{r}
+cv_rmse_cols <- function(cols, X, y, folds) {
+  errs <- numeric(length(y))
+  for (f in unique(folds)) {
+    te <- folds == f
+    Xtr <- cbind(1, X[!te, cols, drop = FALSE])
+    Xte <- cbind(1, X[te,  cols, drop = FALSE])
+    beta <- lm.fit(Xtr, y[!te])$coefficients
+    beta[is.na(beta)] <- 0                     
+    errs[te] <- y[te] - as.vector(Xte %*% beta)
+  }
+  sqrt(mean(errs^2))
+}
+```
+
+
+```{r CVInput_validation, echo=TRUE}
+spiderCV <- function(
+  y,
+  X,
+  p_max,
+  q,
+  m = NULL,
+  family = "gaussian",
+  eval_func = AIC,
+  seed = 6210,
+  quantile_type = 1
+) {
+#Input validation 
+  #Check 1: Is the length of y equal to the number of rows of X?
+  if (length(y) != nrow(X)) {
+    
+    stop("Length of y (response vector) does not have one value per row in predictor matrix.")
+  }
+
+  #Check 2: Is y numeric?
+  if (!is.numeric(y)) {
+    stop("y (response vector) must be numeric.")
+  }
+
+  #Check 3: Is X a numeric predictor matrix? 
+   if (!is.matrix(X)) {
+    stop("X must be a matrix.")
+  }
+
+   if (!is.numeric(X)) {
+    stop("X must be numeric.")
+   }
+
+  #Check 4: Is Pmax greater than or equal to 1 but less than or equal to number of predictors,
+  #a numeric value, and an integer?
+  
+  if (!is.numeric(p_max) ||
+    length(p_max) != 1) {
+
+  stop("p_max must be a single numeric value.")
+
+  }
+  
+    if (p_max %% 1 != 0) {
+
+  stop("p_max must be an integer.")
+
+  }
+  
+   if (p_max < 1) {
+    stop("p_max must be greater than or equal to 1.")
+  }
+
+   if (p_max > ncol(X)) {
+    stop("p_max must be less than or equal to number of predictors in X.")
+   }
+  
+
+  #Check 5: Is q greater than 0 but less than or equal to 1?
+  
+  if (!is.numeric(q) ||
+    length(q) != 1) {
+
+    stop("q must be a single numeric value.")
+
+  }
+  
+   if (q <= 0) {
+    stop("q must be a positive nonzero number.")
+  }
+
+   if (q > 1) {
+    stop("q must be less than or equal to 1.")
+   }
+
+  #Check 6: Is m a positive integer?
+  if (!is.null(m)) {
+    
+      if (!is.numeric(m) || m <= 0 || m %% 1 != 0) {
+    stop("m must be a positive integer.")
+      }
+    
+  }
+
+  #Check 7: Does family = gaussian?
+  if(family != "gaussian") {
+    stop("Gaussian is required.")
+  }
+
+  #Check 8: Does c satisfy requirements?
+  if (!is.function(eval_func)) {
+    stop("eval_func must be a function.")
+  }
+
+  #Check 9: Is seed reproducible?
+  if (length(seed) != 1 || !is.numeric(seed)) {
+    stop("Seed must be single number.")
+  }
+ 
+  #Dimension 1
+  p <- ncol(X)
+
+  #Singleton subsets
+  G1 <- matrix(
+    1:p,
+    ncol = 1
+  )
+
+  #Output object requirements
+  group <- vector("list",p_max)
+                
+  criteria <- vector("list",p_max)
+
+  selected_group <- vector("list",p_max)
+
+  threshold <- rep(NA_real_, p_max)
+  
+  group[[1]] <- G1
+
+  c1 <- rep(NA_real_, p)
+  
+  set.seed(seed)
+  folds <- sample(rep(1:10, length.out = length(y)))   # 10 fixed CV folds
+  
+  #to start completed_depth for meta output later
+
+  #Dimension 1 singleton model scoring
+  for (j in seq_len(p)) {
+   predictor <- X[, G1[j,1]]
+  
+    fit <- lm(y ~ predictor)
+  
+    criterion <- cv_rmse_cols(j, X, y, folds)
+
+        if (!is.numeric(criterion) || length(criterion) != 1L) {
+      stop("evaluation function needs to be scalar.")
+    }
+  
+        if (!is.finite(criterion)) {
+      warning("Finite number is preferred. Model will continue.")
+        } 
+
+        c1[j] <- criterion
+
+    }
+  criteria[[1]] <- c1
+  
+  #Invariant check
+  
+  stopifnot(
+  length(criteria[[1]]) ==
+    nrow(group[[1]])
+)
+  
+  #Screen criteria for threshold requirements
+  
+  threshold [1] <- quantile (
+    criteria[[1]],
+    probs = q,
+    type = quantile_type
+  )
+  
+  selected_group[[1]] <- which(
+  criteria[[1]] <= threshold[1]
+)
+  
+  id_screening <- group[[1]][
+  selected_group[[1]],
+  1
+]
+  
+completed_depth <- 1
+
+stop_reason <- "Reached p_max."
+  
+  #Dimension 2 implementation
+
+if(p_max > 1) {
+
+  for (d in 2:p_max) {
+    
+  parents <- group[[d - 1]][
+    selected_group[[d - 1]],
+    ,
+    drop = FALSE
+  ]
+
+    # Stopping rule:
+  # no retained parents
+
+  if (nrow(parents) == 0) {
+
+    stop_reason <- "No retained parents."
+
+    break
+
+  }
+  
+children <- list()  #changed from child to children
+ 
+ for (i in seq_len(nrow(parents))) {
+
+    parent <- as.vector(
+    parents[i, ]
+)
+
+    # screened predictors not already present
+
+    addable <- setdiff(
+      id_screening,
+      parent
+    )
+
+    for (a in addable) {
+
+      child <- sort(
+        c(parent, a)
+      )
+
+      children[[length(children) + 1]] <- child
+
+    }
+
+ }
+
+#if no children exist, break
+
+  if (length(children) == 0) {
+
+    stop_reason <- "No valid candidate models."
+
+    break
+
+  }
+
+#convert to a matrix - use do.call because we have a list of vectors
+  children_matrix <- do.call(
+    rbind,
+    children
+  )
+
+#Removes duplicates - changing from nested for loop to simpler duplicate subsetting
+children_matrix <- unique(
+  children_matrix
+)
+
+#Invariant 4
+stopifnot(
+
+  nrow(children_matrix) ==
+  nrow(unique(children_matrix))
+
+)
+
+
+#Invariant 1
+stopifnot(
+  ncol(children_matrix) == d
+)
+
+#Invariant 3
+
+stopifnot(
+  all(
+    apply(
+      children_matrix,
+      1,
+      function(x)
+        all(diff(x) > 0)
+    )
+  )
+)
+
+#Checking if children_matrix is grater than m, applying candidate gap and storing it in group for next loop iteraiton 
+
+ if (!is.null(m)) {
+
+    if (nrow(children_matrix) > m) {
+
+      sampled_rows <- sample(
+        seq_len(nrow(children_matrix)),
+        size = m
+      )
+
+      children_matrix <-
+        children_matrix[
+          sampled_rows,
+          ,
+          drop = FALSE
+        ]
+
+    }
+
+ }
+
+
+  group[[d]] <- children_matrix
+  
+  #then storing candidates
+  
+  criterion_vector <- rep(
+    NA_real_,
+    nrow(children_matrix)
+  )
+  
+  for (i in seq_len(nrow(children_matrix))) {
+
+    criterion <- cv_rmse_cols(children_matrix[i, ], X, y, folds)
+
+    #Invariant 13
+    if (!is.finite(criterion)) {
+      warning("Non-finite criterion generated.")
+      criterion <- Inf
+    }
+
+    criterion_vector[i] <- criterion
+  }
+ #Storing criteria 
+  
+  criteria[[d]] <- criterion_vector
+  
+ #Invariant 2
+  stopifnot(
+  length(criteria[[d]]) ==
+    nrow(group[[d]])
+)
+
+#Determining the threshold for each loop 
+  
+  threshold[d] <- quantile(
+    criterion_vector,
+    probs = q,
+    type = quantile_type
+  )
+
+#Retain the qualifying rows for next iteration 
+  
+  selected_group[[d]] <- which(
+    criterion_vector <= threshold[d]
+  )
+  
+  #invariant 5 
+  stopifnot(
+
+ all(
+  selected_group[[d]] >= 1
+ ),
+
+ all(
+  selected_group[[d]] <=
+   nrow(group[[d]])
+ )
+
+)
+  
+completed_depth <- d
+  
+  #Invariant 6
+stopifnot(
+
+ all(
+
+  criteria[[d]][
+    selected_group[[d]]
+  ]
+
+  <=
+
+  threshold[d]
+
+ )
+ 
+  
+  
+)
+
+}
+}
+
+    
+
+      D <- completed_depth
+      group          <- group[seq_len(D)]
+     criteria       <- criteria[seq_len(D)]
+      selected_group <- selected_group[seq_len(D)]
+    threshold      <- threshold[seq_len(D)]
+    meta <- list(
+    settings = list(p_max = p_max, q = q, m = m, family = family, seed = seed, quantile_type     = quantile_type),
+    final_depth = completed_depth,
+    stop_reason = stop_reason,
+    Reproducibility_information = c()
+  )
+  
+    #Return spider object 
+return(
+  structure(
+    list(
+      group = group,
+      criteria = criteria,
+      selected_group = selected_group,
+      id_screening = id_screening,
+      threshold = threshold,
+      meta = meta
+    ),
+    class = "spider"
+  )
+)
+    
+}
+```
+
+
+```{r}
+fittestCV <- spiderCV(y, X, p_max = 4, q = 0.1, m = 50, seed = 6210)
+```
+
+```{r}
+summary(fittestCV)
+```
 

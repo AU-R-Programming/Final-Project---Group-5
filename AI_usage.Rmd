@@ -1,0 +1,167 @@
+---
+title: "AI usage - Group 5"
+output: html_document
+date: "`r Sys.Date()`"
+author: "Zoë Little, Cale Johnson"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#Links to AI chats used in preparation for this assignment:
+
+Zoe Little: Microsoft co-pilot chat link: https://copilot.cloud.microsoft/chat/conversation/5a258838-67c6-4d44-a64c-6f141305512c
+
+AI usage statement: I acknowledge the use of Microscoft Co-pilot (GPT-5 chat model) in aiding with the preparation of 
+this assignment. AI was used to breakdown the structure of the required function, debug function syntax for validation steps and loops within the alogrithm, generate ideas for optimal syntax, and in checking functionality of the spider function. All code generated through my use of AI was critically analyzed and tested for proper functionality. 
+
+One example of altering the suggestion of AI output: When I began trying to write the code for dimension 1, I needed assistance in determining the overall loop structure and what should be defined prior the beginning of the loop. The 
+suggested skeleton strucure I was given is as follows:
+
+```{r, eval = FALSE}
+p <- ncol(X)
+
+G1 <- matrix(
+  1:p,
+  ncol = 1
+)
+
+group <- list()
+criteria <- list()
+
+group[[1]] <- G1
+
+c1 <- numeric(p)
+
+for (j in seq_len(p)) {
+
+  predictor <- X[, G1[j,1]]
+
+  fit <- lm(y ~ predictor)
+
+  criterion <- eval_func(fit)
+
+  if (!is.numeric(criterion) ||
+      length(criterion) != 1L) {
+
+      stop(
+        "evaluation function must return a scalar."
+      )
+
+  }
+
+  c1[j] <- criterion
+
+}
+
+criteria[[1]] <- c1
+``` 
+
+but as I began to implement the full code later on, I realized that there needed to be additional pre-defined output objects for later use in dimensions 2:p_max (e.g. selected_group, threshold, and set.seed()). So, the start of the alogrithm eventually looked like this:
+
+```{r, eval = FALSE}
+  #Dimension 1
+  p <- ncol(X)
+
+  #Singleton subsets
+  G1 <- matrix(
+    1:p,
+    ncol = 1
+  )
+
+  #Output object requirements
+  group <- vector("list",p_max)
+                
+  criteria <- vector("list",p_max)
+
+  selected_group <- vector("list",p_max)
+
+  threshold <- rep(NA_real_, p_max)
+  
+  group[[1]] <- G1
+
+  c1 <- rep(NA_real_, p)
+  
+  set.seed(seed)
+```
+
+##Example of test I conducted to rigorously verify AI:
+
+I wanted to test the suggested invariant test code for ensuring that every row of the children_matrix was strictly increasing, so I performed the following test. 
+
+```{r, test, eval=FALSE}
+
+# Source - https://stackoverflow.com/a/38862983
+# Posted by User206650
+# Retrieved 2026-12-04, License - CC BY-SA 3.0
+
+max <- matrix(1:5, ncol=5, nrow=5) + rep(0:4, each=5)
+print(max)
+
+#     [,1] [,2] [,3] [,4] [,5]
+#[1,]    1    2    3    4    5
+#[2,]    2    3    4    5    6
+#[3,]    3    4    5    6    7
+#[4,]    4    5    6    7    8
+#[5,]    5    6    7    8    9
+
+test <- function(x, ...) {
+  stopifnot(
+    
+    all(
+      
+      apply(
+        x,
+        1,
+        function(x)
+          all(diff(x) > 0)
+      )
+      
+    )
+    
+  )
+  
+}
+
+test(max)
+#test passed 
+
+Source - https://stackoverflow.com/q/75684281
+Posted by Aku-Ville Lehtimäki
+Retrieved 2026-12-04, License - CC BY-SA 4.0
+
+myfunction <- function(rownumber, colnumber) {
+  if(rownumber + colnumber < 7) {
+    return(4)
+  } else {
+    return(2)
+  }
+}
+
+
+m <- matrix(0, nrow = 5, ncol = 5)
+
+for(rownum in 1:nrow(m)) {
+  for(colnum in 1:ncol(m)) {
+    m[rownum, colnum] <- myfunction(rownum, colnum)
+  }
+}
+
+print(m)
+
+#     [,1] [,2] [,3] [,4] [,5]
+#[1,]    4    4    4    4    4
+#[2,]    4    4    4    4    2
+#[3,]    4    4    4    2    2
+#[4,]    4    4    2    2    2
+#[5,]    4    2    2    2    2
+
+test(m)
+
+#error I recieved:
+#Error in test(m) : 
+#  all(apply(x, 1, function(x) all(diff(x) > 0))) is not TRUE
+#Called from: test(m)
+```
+This error was expected, which meant that I was able to simulate code to test that the function provided by Microsoft co-pilot was in fact testing if the rows of the matrix were monotonically increasing.

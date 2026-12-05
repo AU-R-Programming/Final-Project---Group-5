@@ -1,16 +1,23 @@
 Package: FinalProjectGroup5
 Type: Package
-Title: What the Package Does (Title Case)
+Title: SPIDER model-search algorithm - Group 5 
 Version: 0.1.0
-Authors@R: c(
-    person(
-      "Jane", "Doe",
-      email = "jane@example.com",
-      role = c("aut", "cre")
-    )
-  )
-Description: More about what it does (maybe more than one line).
-    Continuation lines should be indented.
-License: What license is it under?
+Authors@R:
+    c(
+        person(
+            "Zoe", "Little",
+               email = "zjl0004@auburn.edu",
+               role = c("aut", "cre")),
+        person("Cale", "Johnson",
+             email = "bcj0022@auburn.edu",
+               role = "aut")
+)
+Description: This package implements the SPIDER model-search algorithm to screen and grow a set of
+    candidate predictors based on a set threshold. This is achieved by retaining the best set of 
+    fitted and screened singleton models to grow a new set set of parent models with one added 
+    predictor that was not present in the last model. The process of parent model growth will 
+    continue to grow and retain criterion that is ≤ the dimension threshold and will return a spider 
+    class object when d < p_max and the retained set is nonempty.
+License: MIT
 Encoding: UTF-8
 LazyData: true

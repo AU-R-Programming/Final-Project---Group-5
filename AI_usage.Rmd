@@ -13,6 +13,9 @@ knitr::opts_chunk$set(echo = TRUE)
 
 Zoe Little: Microsoft co-pilot chat link: https://copilot.cloud.microsoft/chat/conversation/5a258838-67c6-4d44-a64c-6f141305512c
 
+Cale Johnson:
+https://claude.ai/artifact/QgfEQj9EjLCq6QAXDWs5p4
+
 AI usage statement: I acknowledge the use of Microscoft Co-pilot (GPT-5 chat model) in aiding with the preparation of 
 this assignment. AI was used to breakdown the structure of the required function, debug function syntax for validation steps and loops within the alogrithm, generate ideas for optimal syntax, and in checking functionality of the spider function. All code generated through my use of AI was critically analyzed and tested for proper functionality. 
 
@@ -165,3 +168,126 @@ test(m)
 #Called from: test(m)
 ```
 This error was expected, which meant that I was able to simulate code to test that the function provided by Microsoft co-pilot was in fact testing if the rows of the matrix were monotonically increasing.
+
+
+
+
+Here is two examples of AI rebute:
+1. 
+Me:
+[Code snippit]
+Error in apply(spi$group[[d]][rows, , drop = FALSE], 1, function(v) paste0("{", :
+dim(X) must have a positive length
+
+it was working and then stopped, I think i accidently deleted something
+
+Claude
+
+The summary code itself is fine. The problem is the object you're passing in. That error means spi$group[[d]] isn't a matrix for some d: it's NULL or an empty list(). It's the same issue as the plot. So you probably didn't delete anything from summary.spider. More likely, fit was re-made with a lower q (or a different spider() version), and the search stopped early and left an empty dimension.
+
+You can check it:
+
+r
+str(fit$group)
+
+If the last entry is NULL or list(), that's the cause.
+
+The proper fix is still in spider(): don't store a dimension when there are no candidates, and trim the lists to completed_depth before returning. Meanwhile, this version of summary.spider won't crash on it:
+
+r
+summary.spider <- function(object, ...) {
+  spi <- object
+  ok <- which(sapply(spi$group, NROW) > 0)   # dimensions that actually exist
+
+  cat("All Kept Models:\n")
+  pieces <- list()
+  for (d in ok) {
+    rows <- spi$selected_group[[d]]
+    if (length(rows) == 0) next
+    pieces[[length(pieces) + 1]] <- data.frame(
+      dimension = d,
+      model = apply(spi$group[[d]][rows, , drop = FALSE], 1,
+                    function(v) paste0("{", paste(v, collapse = ", "), "}")),
+      AIC = round(spi$criteria[[d]][rows], 2))
+  }
+  retained <- do.call(rbind, pieces)
+  print(retained, row.names = FALSE)
+
+  cat("\nDimensional Analysis:\n")
+  tab <- data.frame(dimension = ok,
+                    evaluated = sapply(spi$group[ok], NROW),
+                    retained  = sapply(spi$selected_group[ok], length))
+  print(tab, row.names = FALSE)
+
+  cat("\n")
+  best_model(spi)
+
+  cat("\nPotential Groups:\n")
+  for (d in ok) {
+    cat("Dimension", d, ":\n")
+    print(spi$group[[d]][spi$selected_group[[d]], , drop = FALSE])
+  }
+
+  cat("\nTotal # Models Evaluated:", sum(tab$evaluated), "\n")
+  cat("Final q-quantile:", tail(spi$thresholds[ok], 1), "\n")
+  cat("q:", spi$meta$settings$q, "\n")
+  cat("p_max:", spi$meta$settings$p_max, "\n")
+  cat("Stop Reason:", spi$meta$stop_reason, "\n")
+
+  invisible(retained)
+}
+
+Other changes:
+
+sapply(..., NROW) replaces nrow, so empty dimensions count as 0 instead of breaking the table.
+Final threshold: tail(spi$thresholds[ok], 1) gives the last completed dimension's threshold, so you don't need min(). min() only happened to work because the thresholds go down.
+thresholds vs. threshold: the old code used both names. This version uses thresholds, so make sure the return list in spider() uses that name.
+best_model(): this needs to be defined somewhere and run before summary(fit). If it isn't, that line will be your next error.
+(object, ...) matches R's summary() generic. The first line copies it into spi, so the rest of your code didn't need renaming.
+
+Me:
+
+That cant be true because i ran it just before on the same spider opject and it worked
+
+Claude
+You may be right. If neither fit nor summary.spider changed, it should still work, so something between the two runs is different. The error itself is certain, though: on that line, spi$group[[d]] is not a matrix for at least one d. The question is why.
+
+
+
+
+
+2.
+Me:
+[code snippit]
+
+Claude:
+There's a syntax error here, and meta is missing one required piece. Here's a fixed version:
+
+[code snippit]
+
+What changed:
+
+Extra ) removed. The original had one after quantile_type, which closed meta early and caused the error.
+warnings added. Section 4.2 requires meta to record warnings.
+Reproducibility filled in. The original c() is empty, so it stored nothing.
+eval_func recorded in the settings. It shows which criterion was used, such as "AIC". deparse(substitute()) only gives the name if it runs before anything else changes eval_func. The safest place is the first line of spider(), saved in a variable that you then put into meta.
+
+To fill warn_msgs, create it near the top of spider():
+
+[code snippit]
+
+Then wherever you currently call warning(), for example the non-finite criterion check, record the message too:
+
+[code snippit]
+
+Make sure completed_depth and stop_reason are always set. Set them as the loop runs, and give both a default at the top so they exist even if the search stops early:
+
+[code snippit]
+
+When the loop stops early, update them, for example stop_reason <- "no retained parents" or "no valid candidates".
+
+Me:
+I just wanted the systax fixed, rest isnt truely necessary
+
+
+
